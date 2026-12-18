@@ -4,7 +4,7 @@ import type { PlayerNetworkState } from './shared/protocol'
 import { Palette } from './palette'
 import { TeamColor, type Team } from './team'
 import { DEFAULT_WEAPON, type WeaponId } from './shared/weapons'
-import { instantiateCharacter, loadCharacter, type CharacterTemplate } from './characterModel'
+import { instantiateCharacter, loadCharacter, RIG, type CharacterTemplate } from './characterModel'
 import type { SkinId } from './shared/skins'
 import { instantiateWeaponSkin, loadWeaponSkin } from './weaponSkinModels'
 import { WEAPON_SKINS, type WeaponSkinChoice, type WeaponSkinId } from './shared/weaponSkins'
@@ -98,7 +98,9 @@ export class PlayerAvatar {
   readonly skin: SkinId
   // Starre Modelle (ohne Skelett): Wippen im Code
   private staticModel: THREE.Object3D | null = null
+  private rig: { root: THREE.Bone; legL: THREE.Bone; legR: THREE.Bone; armL: THREE.Bone; armR: THREE.Bone } | null = null
   private bobPhase = 0
+  private stridePhase = 0
   private disposed = false
   private modelPivot: THREE.Group | null = null
   private mixer: THREE.AnimationMixer | null = null
@@ -282,6 +284,14 @@ export class PlayerAvatar {
       ring.position.y = 0.03
       this.root.add(ring)
       this.staticModel = model
+      if (template.rigged) {
+        const bone = (name: string) => model.getObjectByName(name) as THREE.Bone
+        this.rig = { root: bone(RIG.root), legL: bone(RIG.legL), legR: bone(RIG.legR), armL: bone(RIG.armL), armR: bone(RIG.armR) }
+        // Arme: erst um y nach vorn, dann um z anheben
+        this.rig.armL.rotation.order = 'ZYX'
+        this.rig.armR.rotation.order = 'ZYX'
+        this.poseRig(0, 0)
+      }
       this.setTeam(this.team)
       this.applyPose()
       return
@@ -442,6 +452,22 @@ export class PlayerAvatar {
   }
 
   // Modell: Ducken/Rutschen stauchen und kippen, Lehnen wie beim Oberkörper um die Hüfte
+  // Selbst gebautes Skelett (Bananen-Typ): Beine schwingen, Arme halten die Waffe vorn, leichtes Atmen im Stand.
+  // Modell-Achsen: Blick +x, Arme entlang ±z -> Beine/Arme schwingen um die z-Achse, nach vorn drehen um y.
+  private poseRig(run: number, phase: number) {
+    const rig = this.rig
+    if (!rig) return
+    const swing = Math.sin(phase) * 0.75 * run
+    rig.legL.rotation.set(0, 0, swing)
+    rig.legR.rotation.set(0, 0, -swing)
+    // Arme: seitlich -> nach vorn (±90° um y) und etwas hoch (Waffe auf Brusthöhe), beim Laufen leichtes Mitschwingen
+    const breathe = Math.sin(this.bobPhase * 0.5) * 0.03 * (1 - run)
+    const sway = Math.sin(phase) * 0.08 * run
+    rig.armL.rotation.set(0, Math.PI / 2 - 0.15, 0.35 + breathe + sway)
+    rig.armR.rotation.set(0, -Math.PI / 2 + 0.15, 0.35 + breathe - sway)
+    rig.root.rotation.z = Math.sin(phase) * 0.03 * run
+  }
+
   private applyModelPose(crouch: number, slide: number) {
     const pivot = this.modelPivot
     if (!pivot) return
@@ -514,6 +540,13 @@ export class PlayerAvatar {
       this.speedForward += (speed - this.speedForward) * Math.min(1, MOVE_SMOOTHING * deltaSeconds)
       const run = THREE.MathUtils.clamp(this.speedForward / RUN_FULL_SPEED, 0, 1)
       this.bobPhase += deltaSeconds * (4 + 6 * run)
+      if (this.rig) {
+        // Schrittphase folgt dem Weg (nicht der Zeit), Stand = Atmen
+        this.stridePhase += Math.min(speed, 12) * deltaSeconds * 1.6
+        this.poseRig(run, this.stridePhase)
+        this.staticModel.position.y = Math.abs(Math.sin(this.stridePhase)) * 0.06 * run
+        return
+      }
       this.staticModel.position.y = Math.abs(Math.sin(this.bobPhase)) * 0.12 * run
       this.staticModel.rotation.z = Math.sin(this.bobPhase) * 0.1 * run
       return

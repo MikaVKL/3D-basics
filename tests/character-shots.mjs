@@ -58,6 +58,7 @@ try {
     ducken: (s) => ({ ...s, eyeHeight: 1.15 }),
     rutschen: (s) => ({ ...s, eyeHeight: 1.15, sliding: true }),
     lehnen: (s) => ({ ...s, lean: 1 }),
+    laufen: (s) => s,
   }
   for (const team of ['red', 'blue']) {
     const loaded = await page.evaluate(([team]) => window.__make(team, 'rifle'), [team])
@@ -67,9 +68,14 @@ try {
         if (team === 'blue' && viewName !== 'vorn') continue
         await page.evaluate(([mod, angle, pose]) => {
           const D = __dusk
-          const state = { stehen: (s) => s, ducken: (s) => ({ ...s, eyeHeight: 1.15 }), rutschen: (s) => ({ ...s, eyeHeight: 1.15, sliding: true }), lehnen: (s) => ({ ...s, lean: 1 }) }[pose](window.__state)
+          const state = { stehen: (s) => s, ducken: (s) => ({ ...s, eyeHeight: 1.15 }), rutschen: (s) => ({ ...s, eyeHeight: 1.15, sliding: true }), lehnen: (s) => ({ ...s, lean: 1 }), laufen: (s) => s }[pose](window.__state)
           window.__a.applyState(state)
-          for (let i = 0; i < 30; i++) window.__a.update(1 / 30)
+          if (pose === 'laufen') {
+            const st = { ...state, position: { ...state.position, z: state.position.z + 5.4 } }
+            window.__a.applyState(st)
+            for (let i = 0; i < 27; i++) { st.position.z -= 0.2; window.__a.applyState(st); window.__a.update(1 / 30) }
+            window.__a.root.position.z += 0 // Figur bleibt beim Bild an dieser Stelle
+          } else for (let i = 0; i < 30; i++) window.__a.update(1 / 30)
           window.__view(angle)
         }, [null, angle, pose])
         await wait(350)

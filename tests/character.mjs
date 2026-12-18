@@ -38,6 +38,27 @@ try {
     b.update(1 / 30)
     return out
   })
+  // Banane: selbst gebautes Skelett, Beine schwingen beim Laufen, im Stand ruhig, Arme halten vorn
+  const b = await page.evaluate(async () => {
+    const { PlayerAvatar } = await import('/3D-basics/src/playerAvatar.ts')
+    const a = new PlayerAvatar('red', { skin: 'banana' })
+    await a.characterReady
+    const state = { ...__dusk.player.getNetworkState(), team: 'red', isAlive: true, crouching: false, sliding: false, eyeHeight: 1.7, weapon: 'pistol', yaw: 0, position: { x: 0, y: 1.7, z: 0 } }
+    a.applyState(state)
+    for (let i = 0; i < 30; i++) a.update(1 / 30)
+    const idle = Math.abs(a.rig.legL.rotation.z)
+    let maxSwing = 0
+    for (let i = 0; i < 60; i++) { state.position.z -= 0.2; a.applyState(state); a.update(1 / 30); maxSwing = Math.max(maxSwing, Math.abs(a.rig.legL.rotation.z)) }
+    let skinned = 0
+    a.root.traverse((o) => { if (o.isSkinnedMesh) skinned++ })
+    const out = { rig: !!a.rig, skinned, idle, maxSwing, arm: a.rig.armL.rotation.y }
+    a.dispose()
+    return out
+  })
+  check(b.rig && b.skinned === 1, `Banane hat Skelett (${b.skinned} Skinned Mesh)`)
+  check(b.idle < 0.05, `Banane steht ruhig (Beinwinkel ${b.idle.toFixed(3)})`)
+  check(b.maxSwing > 0.5, `Beine schwingen beim Laufen (max ${b.maxSwing.toFixed(2)} rad)`)
+  check(Math.abs(b.arm) > 1.2, `Arme zeigen nach vorn (${b.arm.toFixed(2)} rad)`)
   check(!r.plainModel, 'ohne Flag: Kastenfigur')
   check(r.model, 'Modell geladen')
   check(r.skinned === 2, `2 Skinned-Meshes (${r.skinned})`)
