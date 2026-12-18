@@ -4,6 +4,7 @@ import type { Team } from '../team.ts'
 import type { Loadout, WeaponId } from './weapons.ts'
 import type { GadgetId } from './gadgets.ts'
 import type { MapId } from './maps.ts'
+import type { SkinId } from './skins.ts'
 
 // Bei jeder inkompatiblen Änderung erhöhen (alte, gecachte Clients werden abgewiesen)
 export const PROTOCOL_VERSION = 23
@@ -62,6 +63,7 @@ export interface RosterEntry {
   kills: number
   deaths: number
   ping: number | null // vom Spieler gemessen, null = noch unbekannt
+  skin?: SkinId // fehlt bei älteren Servern = Standardfigur
 }
 
 // Statistik einer Runde (Rundenende), sortiert: meiste Kills zuerst
@@ -77,7 +79,9 @@ export interface RoundStat {
 export type ClientMessage =
   // loadout: gewählte Waffen für dieses Leben (fehlt/ungültig = Standard)
   // team = Wunsch; der Server erfüllt ihn nur, wenn die Teams dadurch nicht mehr als 1 Spieler auseinanderliegen
-  | { t: 'hello'; version: number; name: string; loadout?: Loadout; team?: Team }
+  | { t: 'hello'; version: number; name: string; loadout?: Loadout; team?: Team; skin?: SkinId }
+  // Aussehen der Figur (kosmetisch, gilt sofort)
+  | { t: 'skin'; skin: SkinId }
   // Neue Wahl: gilt ab dem nächsten Spawn
   | { t: 'loadout'; loadout: Loadout }
   | { t: 'setName'; name: string }

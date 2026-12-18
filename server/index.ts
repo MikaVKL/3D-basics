@@ -15,6 +15,7 @@ import {
   type RosterEntry,
   type RoundStat,
 } from '../src/shared/protocol.ts'
+import { DEFAULT_SKIN, isSkinId, type SkinId } from '../src/shared/skins.ts'
 import { isMapId, MAP_LAYOUTS, type MapId } from '../src/shared/maps.ts'
 import { checkMovement, createMovementCheck, type MovementCheck } from '../src/shared/movementRules.ts'
 import {
@@ -95,6 +96,7 @@ interface Client {
   removing: boolean // wird gerade entfernt (Close läuft noch)
   ping: number | null // vom Client gemeldet (nur Anzeige)
   pingShown: number | null // zuletzt in der Spielerliste verschickt
+  skin: SkinId
 }
 
 const clients = new Map<PlayerId, Client>()
@@ -165,6 +167,7 @@ function broadcastRoster() {
     kills: c.kills,
     deaths: c.deaths,
     ping: c.ping,
+    skin: c.skin,
   }))
   for (const c of clients.values()) c.pingShown = c.ping
   broadcast({ t: 'roster', players })
@@ -499,6 +502,7 @@ wss.on('connection', (socket) => {
         removing: false,
         ping: null,
         pingShown: null,
+        skin: isSkinId(message.skin) ? message.skin : DEFAULT_SKIN,
       }
       clients.set(client.id, client)
       send(socket, {
@@ -522,7 +526,12 @@ wss.on('connection', (socket) => {
       return
     }
 
-    if (message.t === 'loadout') {
+    if (message.t === 'skin') {
+      if (isSkinId(message.skin) && message.skin !== client.skin) {
+        client.skin = message.skin
+        broadcastRoster()
+      }
+    } else if (message.t === 'loadout') {
       if (isLoadout(message.loadout)) {
         client.pendingLoadout = { primary: message.loadout.primary, secondary: message.loadout.secondary }
       }

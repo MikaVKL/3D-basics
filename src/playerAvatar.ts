@@ -5,6 +5,7 @@ import { Palette } from './palette'
 import { TeamColor, type Team } from './team'
 import { DEFAULT_WEAPON, type WeaponId } from './shared/weapons'
 import { instantiateCharacter, loadCharacter, type CharacterTemplate } from './characterModel'
+import type { SkinId } from './shared/skins'
 
 // Spieler-Figur im Low-Poly-Stil, gesteuert nur über applyState(). Optik
 // und Trefferfläche sind getrennt: "mesh" (Körper-Kapsel) und "headMesh"
@@ -40,6 +41,7 @@ const MODEL_CROUCH_SQUASH = 0.3
 const MODEL_SLIDE_SQUASH = 0.25
 const MODEL_SLIDE_TILT = 0.6 // rad
 const MODEL_TEAM_BODY_GLOW = 0.12
+const BANANA_YAW = Math.PI / 2 // das Modell blickt nach +x, die Figur nach -z
 // Laufanimationen nach Tempo (m/s): ab RUN_FULL_SPEED nur noch Laufen, darunter wird zum Stehen übergeblendet
 const RUN_FULL_SPEED = 2.5
 const RUN_REFERENCE_SPEED = 5 // m/s, bei dem die Animation in Originalgeschwindigkeit läuft
@@ -72,7 +74,7 @@ export class PlayerAvatar {
   private readonly armorMaterial = new THREE.MeshStandardMaterial({ color: 0x07090c, roughness: 0.45, metalness: 0.3 })
   private readonly neonMaterial = new THREE.MeshStandardMaterial({ emissiveIntensity: 1.6 })
   private readonly materials: THREE.MeshStandardMaterial[]
-  private team: Team
+  team: Team
   // Gehaltene Waffe, je eine Gruppe (nur die aktive sichtbar)
   private readonly weaponModels: Record<WeaponId, THREE.Group>
   heldWeapon: WeaponId = DEFAULT_WEAPON
@@ -91,6 +93,10 @@ export class PlayerAvatar {
   private hasLastPosition = false
   // Optionales Figuren-Modell (glTF): ersetzt die Boxenfigur, sobald es geladen ist
   readonly characterReady: Promise<void>
+  readonly skin: SkinId
+  // Starre Modelle (ohne Skelett): Wippen im Code
+  private staticModel: THREE.Object3D | null = null
+  private bobPhase = 0
   private disposed = false
   private modelPivot: THREE.Group | null = null
   private mixer: THREE.AnimationMixer | null = null
@@ -101,7 +107,7 @@ export class PlayerAvatar {
   private speedForward = 0
   private speedRight = 0
 
-  constructor(team: Team, options: { character?: boolean } = {}) {
+  constructor(team: Team, options: { character?: boolean; skin?: SkinId } = {}) {
     const headMaterial = new THREE.MeshStandardMaterial({ color: 0xd9dde3, roughness: 0.8 })
     // Rüstung: fast schwarz, dunkler als Wand und Boden (sonst verschwimmt die Silhouette)
     const armorMaterial = this.armorMaterial
@@ -232,8 +238,9 @@ export class PlayerAvatar {
 
     this.team = team
     this.setTeam(team)
-    this.characterReady = options.character
-      ? loadCharacter().then(
+    this.skin = options.skin ?? (options.character ? 'worker' : 'box')
+    this.characterReady = this.skin !== 'box'
+      ? loadCharacter(this.skin).then(
           (template) => {
             if (!this.disposed) this.useCharacter(template)
           },
@@ -253,11 +260,30 @@ export class PlayerAvatar {
     for (const child of this.upperBody.children) if (!keep.has(child)) child.visible = false
 
     const model = instantiateCharacter(template)
-    model.rotation.y = Math.PI // das Modell blickt nach +z, die Figur nach -z
+    model.rotation.y = this.skin === 'banana' ? BANANA_YAW : Math.PI // Worker blickt nach +z, die Figur nach -z
     const pivot = new THREE.Group()
     pivot.add(model)
     this.root.add(pivot)
     this.modelPivot = pivot
+
+    if (template.isStatic) {
+      // Eigene Materialien (Blinken, Schutz, Teamschimmer); Teamfarbe zusätzlich als Ring am Boden
+      const materials: THREE.MeshStandardMaterial[] = []
+      model.traverse((object) => {
+        const mesh = object as THREE.Mesh
+        if (mesh.isMesh) materials.push(mesh.material as THREE.MeshStandardMaterial)
+      })
+      const body = materials[0]
+      this.characterMaterials = { team: this.neonMaterial, body }
+      for (const material of materials) this.materials.push(material)
+      const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.04, 20), this.neonMaterial)
+      ring.position.y = 0.03
+      this.root.add(ring)
+      this.staticModel = model
+      this.setTeam(this.team)
+      this.applyPose()
+      return
+    }
 
     const team = new THREE.MeshStandardMaterial({ roughness: 0.6 })
     const body = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })
@@ -444,6 +470,15 @@ export class PlayerAvatar {
     const move = this.pendingMove
     const sample = move.clone()
     move.set(0, 0)
+    if (this.staticModel && deltaSeconds > 0 && this.root.visible) {
+      const speed = Math.hypot(sample.x, sample.y) / deltaSeconds
+      this.speedForward += (speed - this.speedForward) * Math.min(1, MOVE_SMOOTHING * deltaSeconds)
+      const run = THREE.MathUtils.clamp(this.speedForward / RUN_FULL_SPEED, 0, 1)
+      this.bobPhase += deltaSeconds * (4 + 6 * run)
+      this.staticModel.position.y = Math.abs(Math.sin(this.bobPhase)) * 0.12 * run
+      this.staticModel.rotation.z = Math.sin(this.bobPhase) * 0.1 * run
+      return
+    }
     if (!this.mixer || !this.animations || deltaSeconds <= 0 || !this.root.visible) return
     const yaw = this.root.rotation.y
     const forward = (-Math.sin(yaw) * sample.x - Math.cos(yaw) * sample.y) / deltaSeconds
@@ -484,7 +519,7 @@ export class PlayerAvatar {
     this.mixer?.stopAllAction()
     this.root.traverse((object) => {
       // Geometrie des Modells gehört allen Kopien gemeinsam
-      if (object instanceof THREE.Mesh && !(object as THREE.SkinnedMesh).isSkinnedMesh) object.geometry.dispose()
+      if (object instanceof THREE.Mesh && !(object as THREE.SkinnedMesh).isSkinnedMesh && !object.userData.sharedGeometry) object.geometry.dispose()
     })
     for (const material of this.materials) material.dispose()
     ;(this.mesh.material as THREE.Material).dispose()

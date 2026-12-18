@@ -11,6 +11,7 @@ try {
   await play(page)
   await wait(400)
   await page.addStyleTag({ content: 'body > *:not(#app) { display: none !important; }' })
+  await page.evaluate((skin) => { window.__skin = skin }, process.env.SKIN ?? 'worker')
   await page.evaluate(async () => {
     const { PlayerAvatar } = await import('/3D-basics/src/playerAvatar.ts')
     const D = __dusk
@@ -34,7 +35,7 @@ try {
     scene.add(floor)
     window.__make = async (team, weapon) => {
       window.__a?.root.removeFromParent()
-      const a = new PlayerAvatar(team, { character: true })
+      const a = new PlayerAvatar(team, { skin: window.__skin })
       await a.characterReady
       window.__a = a
       window.__state = { ...D.player.getNetworkState(), team, isAlive: true, crouching: false, sliding: false, eyeHeight: 1.7, weapon, yaw: 0, position: { x: -18, y: 1.7, z: 0 } }

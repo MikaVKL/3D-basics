@@ -27,7 +27,9 @@ import { ScoreTable } from './scoreTable'
 import { SoundFx } from './sound'
 import { Effects, CameraShake, SlideView } from './effects'
 import { WEAPONS, type WeaponId } from './shared/weapons'
-import { LoadoutScreen, GadgetPicker } from './loadoutScreen'
+import { LoadoutScreen, GadgetPicker, SkinPicker } from './loadoutScreen'
+import { skinFromAddress } from './characterModel'
+import { DEFAULT_SKIN } from './shared/skins'
 import { GadgetSystem } from './gadgets'
 import { GADGETS, GADGET_SLOT, GADGET_SLOTS, type GadgetId, type GadgetSlot } from './shared/gadgets'
 import { weaponIcon } from './weaponIcons'
@@ -278,10 +280,14 @@ nameInput.addEventListener('change', () => {
   network.sendName(nameInput.value)
 })
 
+// ?skin= (Test/Vorschau) geht vor der gemerkten Wahl
+const currentSkin = () => skinFromAddress() ?? skinPicker.skin
+
 const network: NetworkClient = new NetworkClient({
   getLocalState: () => player.getNetworkState(),
   getName: () => nameInput.value,
   getLoadout: () => loadoutScreen.loadout,
+  getSkin: () => currentSkin(),
   getTeamChoice: () => teamChoice,
   onWelcome: (team, spawnIndex, scores, killsToWin, friendlyFire, serverMap) => {
     followServerMap(serverMap)
@@ -447,6 +453,7 @@ weapon.onSwing = () => {
 weapon.onSwitch = (id) => {
   player.weapon = id
 }
+remotePlayers.getSkin = (id) => network.roster.get(id)?.skin ?? DEFAULT_SKIN
 remotePlayers.onFootstep = (position, sprinting) =>
   sound.playAt(position.y >= UPPER_FLOOR_FROM ? 'stepMetal' : 'step', position, sprinting ? 1 : 0.7)
 player.onJump = () => sound.play('jump', 0.5)
@@ -536,6 +543,8 @@ const loadoutScreen = new LoadoutScreen(
   document.querySelector<HTMLDivElement>('#loadout-secondary')!
 )
 loadoutScreen.onChange = (loadout) => network.sendLoadout(loadout)
+const skinPicker = new SkinPicker(document.querySelector<HTMLDivElement>('#loadout-skin')!)
+skinPicker.onChange = (skin) => network.sendSkin(skin)
 const gadgetPickers: Record<GadgetSlot, GadgetPicker> = {
   tactic: new GadgetPicker(document.querySelector<HTMLDivElement>('#loadout-gadget')!, 'tactic'),
   move: new GadgetPicker(document.querySelector<HTMLDivElement>('#loadout-gadget-move')!, 'move'),

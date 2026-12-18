@@ -11,6 +11,7 @@ import {
   type WeaponId,
 } from './shared/weapons'
 import { weaponIcon } from './weaponIcons'
+import { DEFAULT_SKIN, SKIN_IDS, isSkinId, type SkinId } from './shared/skins'
 import { GADGETS, GADGET_SLOT, SLOT_DEFAULT, gadgetsOfSlot, isGadgetId, type GadgetId, type GadgetSlot } from './shared/gadgets'
 
 const STORAGE_KEY = 'duskArena.loadout'
@@ -259,5 +260,71 @@ export class GadgetPicker {
       card.setAttribute('aria-selected', String(id === this.gadget))
     }
     this.dropdown.setSummary(...textBlock(GADGETS[this.gadget].label, GADGET_DESCRIPTIONS[this.gadget]))
+  }
+}
+
+const SKIN_KEY = 'duskArena.skin'
+const SKIN_INFO: Record<SkinId, { label: string; description: string }> = {
+  box: { label: 'Kämpfer', description: 'Standard: Lasertag-Rüstung' },
+  worker: { label: 'Bauarbeiter', description: 'Animierte Figur mit Warnweste' },
+  banana: { label: 'Bananen-Typ', description: 'Cooler Spaß-Skin, wippt beim Laufen' },
+}
+
+export function loadStoredSkin(): SkinId {
+  try {
+    const stored = localStorage.getItem(SKIN_KEY)
+    if (isSkinId(stored)) return stored
+  } catch {
+    // gesperrt: Standard
+  }
+  return DEFAULT_SKIN
+}
+
+// Figuren-Wahl (rein kosmetisch, gilt sofort; alle Figuren haben dieselben Trefferflächen), im Browser gemerkt
+export class SkinPicker {
+  skin: SkinId
+  onChange?: (skin: SkinId) => void
+  private readonly cards = new Map<SkinId, HTMLButtonElement>()
+  private readonly dropdown: Dropdown
+
+  constructor(root: HTMLElement) {
+    this.skin = loadStoredSkin()
+    this.dropdown = new Dropdown(root)
+    for (const id of SKIN_IDS) {
+      const card = document.createElement('button')
+      card.type = 'button'
+      card.className = 'gadget-card'
+      card.dataset.skin = id
+      card.setAttribute('role', 'option')
+      card.append(...textBlock(SKIN_INFO[id].label, SKIN_INFO[id].description))
+      card.addEventListener('click', (event) => {
+        event.stopPropagation()
+        this.choose(id)
+        this.dropdown.close()
+      })
+      this.cards.set(id, card)
+      this.dropdown.list.append(card)
+    }
+    this.refresh()
+  }
+
+  choose(id: SkinId) {
+    if (this.skin === id) return
+    this.skin = id
+    try {
+      localStorage.setItem(SKIN_KEY, id)
+    } catch {
+      // privater Modus: gilt nur für diese Sitzung
+    }
+    this.refresh()
+    this.onChange?.(id)
+  }
+
+  private refresh() {
+    for (const [id, card] of this.cards) {
+      card.classList.toggle('selected', id === this.skin)
+      card.setAttribute('aria-selected', String(id === this.skin))
+    }
+    this.dropdown.setSummary(...textBlock(SKIN_INFO[this.skin].label, SKIN_INFO[this.skin].description))
   }
 }

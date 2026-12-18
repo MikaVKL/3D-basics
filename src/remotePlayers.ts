@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { PlayerAvatar } from './playerAvatar'
-import { characterEnabled } from './characterModel'
+import type { SkinId } from './shared/skins'
 import type { PlayerId, PlayerNetworkState, SnapshotEntry } from './shared/protocol'
 import type { Damageable } from './damageable'
 
@@ -21,6 +21,7 @@ interface Sample {
 
 interface RemotePlayer {
   avatar: PlayerAvatar
+  skin: SkinId
   samples: Sample[]
   // Sender-Uhr minus eigene Uhr, am schnellsten Paket ausgerichtet
   // (Jitter fängt der Interpolations-Puffer auf)
@@ -36,6 +37,8 @@ export class RemotePlayers {
   private readonly scene: THREE.Scene
   private readonly shootables: THREE.Object3D[]
   private readonly onHit: (id: PlayerId, headshot: boolean, pellets?: { hit: number; head: number }) => void
+  // Aussehen laut Spielerliste (fehlt = Standardfigur); Wechsel tauscht die Figur aus
+  getSkin: (id: PlayerId) => SkinId = () => 'box'
   // Schritt eines Gegners (für räumliche Schrittgeräusche)
   onFootstep?: (position: THREE.Vector3, sprinting: boolean) => void
 
@@ -81,12 +84,19 @@ export class RemotePlayers {
   }
 
   private add(id: PlayerId, state: PlayerNetworkState): RemotePlayer {
-    const player: RemotePlayer = { avatar: new PlayerAvatar(state.team, { character: characterEnabled }), samples: [],
+    const skin = this.getSkin(id)
+    const player: RemotePlayer = { avatar: new PlayerAvatar(state.team, { skin }), skin, samples: [],
       clockOffset: null,
       spawnProtected: false,
       lastPosition: null,
       stepDistance: 0,
     }
+    this.attachAvatar(id, player)
+    this.players.set(id, player)
+    return player
+  }
+
+  private attachAvatar(id: PlayerId, player: RemotePlayer) {
     // Schaden wird nur gemeldet - ob er zählt, entscheidet der Server
     const damageable: Damageable = {
       get isAlive() {
@@ -103,19 +113,31 @@ export class RemotePlayers {
     }
     player.avatar.mesh.userData.damageable = damageable
     player.avatar.headMesh.userData.damageable = damageable
+    player.avatar.setProtected(player.spawnProtected)
     this.scene.add(player.avatar.root)
     this.shootables.push(player.avatar.mesh, player.avatar.headMesh)
-    this.players.set(id, player)
-    return player
   }
 
-  private remove(id: PlayerId, player: RemotePlayer) {
+  private detachAvatar(player: RemotePlayer) {
     this.scene.remove(player.avatar.root)
     for (const mesh of [player.avatar.mesh, player.avatar.headMesh]) {
       const index = this.shootables.indexOf(mesh)
       if (index !== -1) this.shootables.splice(index, 1)
     }
     player.avatar.dispose()
+  }
+
+  // Neues Aussehen: Figur austauschen, Zustände bleiben
+  private swapSkin(id: PlayerId, player: RemotePlayer, skin: SkinId) {
+    const team = player.avatar.team
+    this.detachAvatar(player)
+    player.skin = skin
+    player.avatar = new PlayerAvatar(team, { skin })
+    this.attachAvatar(id, player)
+  }
+
+  private remove(id: PlayerId, player: RemotePlayer) {
+    this.detachAvatar(player)
     this.players.delete(id)
   }
 
@@ -131,6 +153,10 @@ export class RemotePlayers {
   update(deltaSeconds: number, connectedIds: ReadonlySet<PlayerId>) {
     for (const [id, player] of this.players) {
       if (!connectedIds.has(id)) this.remove(id, player)
+      else {
+        const skin = this.getSkin(id)
+        if (skin !== player.skin) this.swapSkin(id, player, skin)
+      }
     }
     const now = performance.now()
     for (const player of this.players.values()) {
