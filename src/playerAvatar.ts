@@ -4,6 +4,7 @@ import type { PlayerNetworkState } from './shared/protocol'
 import { Palette } from './palette'
 import { TeamColor, type Team } from './team'
 import { DEFAULT_WEAPON, type WeaponId } from './shared/weapons'
+import { instantiateCharacter, loadCharacter, type CharacterTemplate } from './characterModel'
 
 // Spieler-Figur im Low-Poly-Stil, gesteuert nur über applyState(). Optik
 // und Trefferfläche sind getrennt: "mesh" (Körper-Kapsel) und "headMesh"
@@ -34,6 +35,15 @@ const LEAN_TILT = 0.35 // rad bei vollem Lehnen
 const LEAN_SHIFT = 0.19 // m
 const LEAN_POSE_SPEED = 10 // Übergang pro Sekunde
 const HIP_HEIGHT = 0.9
+// Figuren-Modell: Ducken staucht es (Kopf sinkt wie die Trefferfläche), Rutschen kippt es nach hinten
+const MODEL_CROUCH_SQUASH = 0.3
+const MODEL_SLIDE_SQUASH = 0.25
+const MODEL_SLIDE_TILT = 0.6 // rad
+const MODEL_TEAM_BODY_GLOW = 0.12
+// Laufanimationen nach Tempo (m/s): ab RUN_FULL_SPEED nur noch Laufen, darunter wird zum Stehen übergeblendet
+const RUN_FULL_SPEED = 2.5
+const RUN_REFERENCE_SPEED = 5 // m/s, bei dem die Animation in Originalgeschwindigkeit läuft
+const MOVE_SMOOTHING = 10 // 1/s
 
 function box(width: number, height: number, depth: number, material: THREE.Material): THREE.Mesh {
   return new THREE.Mesh(new THREE.BoxGeometry(width, height, depth), material)
@@ -79,8 +89,19 @@ export class PlayerAvatar {
   private leanAmount = 0
   private readonly lastPosition = new THREE.Vector3()
   private hasLastPosition = false
+  // Optionales Figuren-Modell (glTF): ersetzt die Boxenfigur, sobald es geladen ist
+  readonly characterReady: Promise<void>
+  private disposed = false
+  private modelPivot: THREE.Group | null = null
+  private mixer: THREE.AnimationMixer | null = null
+  private animations: { idle: THREE.AnimationAction; forward: THREE.AnimationAction; back: THREE.AnimationAction; left: THREE.AnimationAction; right: THREE.AnimationAction } | null = null
+  private characterMaterials: { team: THREE.MeshStandardMaterial; body: THREE.MeshStandardMaterial } | null = null
+  // Weg seit dem letzten update() (Welt) und geglättete Geschwindigkeit in Blickrichtung/zur Seite
+  private readonly pendingMove = new THREE.Vector2()
+  private speedForward = 0
+  private speedRight = 0
 
-  constructor(team: Team) {
+  constructor(team: Team, options: { character?: boolean } = {}) {
     const headMaterial = new THREE.MeshStandardMaterial({ color: 0xd9dde3, roughness: 0.8 })
     // Rüstung: fast schwarz, dunkler als Wand und Boden (sonst verschwimmt die Silhouette)
     const armorMaterial = this.armorMaterial
@@ -211,6 +232,62 @@ export class PlayerAvatar {
 
     this.team = team
     this.setTeam(team)
+    this.characterReady = options.character
+      ? loadCharacter().then(
+          (template) => {
+            if (!this.disposed) this.useCharacter(template)
+          },
+          (error) => console.warn('Figuren-Modell nicht geladen, Boxenfigur bleibt:', error)
+        )
+      : Promise.resolve()
+  }
+
+  get hasCharacterModel(): boolean {
+    return this.modelPivot !== null
+  }
+
+  // Boxenfigur ausblenden (Trefferflächen und Waffenmodelle bleiben) und das Modell einsetzen
+  private useCharacter(template: CharacterTemplate) {
+    for (const leg of [this.leftLeg, this.rightLeg]) leg.visible = false
+    const keep = new Set<THREE.Object3D>([this.headMesh, ...Object.values(this.weaponModels)])
+    for (const child of this.upperBody.children) if (!keep.has(child)) child.visible = false
+
+    const model = instantiateCharacter(template)
+    model.rotation.y = Math.PI // das Modell blickt nach +z, die Figur nach -z
+    const pivot = new THREE.Group()
+    pivot.add(model)
+    this.root.add(pivot)
+    this.modelPivot = pivot
+
+    const team = new THREE.MeshStandardMaterial({ roughness: 0.6 })
+    const body = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })
+    model.traverse((object) => {
+      const mesh = object as THREE.SkinnedMesh
+      if (!mesh.isSkinnedMesh) return
+      mesh.material = mesh.name === 'CharacterTeam' ? team : body
+    })
+    this.characterMaterials = { team, body }
+    this.materials.push(team, body)
+
+    this.mixer = new THREE.AnimationMixer(model)
+    const action = (name: string) => {
+      const clip = template.clips.get(name)
+      if (!clip) throw new Error(`Animation ${name} fehlt im Modell`)
+      const a = this.mixer!.clipAction(clip)
+      a.play()
+      a.setEffectiveWeight(0)
+      return a
+    }
+    this.animations = {
+      idle: action('Idle_Gun_Pointing'),
+      forward: action('Run_Shoot'),
+      back: action('Run_Back'),
+      left: action('Run_Left'),
+      right: action('Run_Right'),
+    }
+    this.animations.idle.setEffectiveWeight(1)
+    this.setTeam(this.team)
+    this.applyPose()
   }
 
   setTeam(team: Team) {
@@ -220,6 +297,10 @@ export class PlayerAvatar {
     this.neonMaterial.color.set(TeamColor[team]).lerp(new THREE.Color(0xffffff), 0.35)
     this.neonMaterial.emissive.set(TeamColor[team])
     this.armorMaterial.emissive.set(TeamColor[team]).multiplyScalar(ARMOR_GLOW)
+    if (this.characterMaterials) {
+      this.characterMaterials.team.color.set(TeamColor[team])
+      this.characterMaterials.body.emissive.set(TeamColor[team]).multiplyScalar(MODEL_TEAM_BODY_GLOW)
+    }
     this.resetGlow()
     // weapon.ts liest das Team am Mesh (Friendly-Fire)
     this.mesh.userData.team = team
@@ -291,7 +372,21 @@ export class PlayerAvatar {
       leg.position.y = hipHeight
       leg.rotation.x = THREE.MathUtils.lerp(swing * side, SLIDE_LEG_ANGLE - 0.1 * side, slide)
     }
+    this.applyModelPose(crouch, slide)
     this.root.updateMatrixWorld()
+  }
+
+  // Modell: Ducken/Rutschen stauchen und kippen, Lehnen wie beim Oberkörper um die Hüfte
+  private applyModelPose(crouch: number, slide: number) {
+    const pivot = this.modelPivot
+    if (!pivot) return
+    const squash = THREE.MathUtils.lerp(1 - MODEL_CROUCH_SQUASH * crouch, 1 - MODEL_SLIDE_SQUASH, slide)
+    pivot.scale.y = squash
+    const tilt = -this.leanAmount * LEAN_TILT
+    const pivotHeight = HIP_HEIGHT * squash
+    pivot.rotation.set(MODEL_SLIDE_TILT * slide, 0, tilt)
+    pivot.position.x = pivotHeight * Math.sin(tilt) + this.leanAmount * LEAN_SHIFT
+    pivot.position.y = pivotHeight * (1 - Math.cos(tilt))
   }
 
   // Beine schwingen passend zur zurückgelegten Strecke am Boden
@@ -300,6 +395,10 @@ export class PlayerAvatar {
     const moved = this.hasLastPosition
       ? Math.hypot(position.x - this.lastPosition.x, position.z - this.lastPosition.z)
       : 0
+    if (moved <= 2 && this.hasLastPosition) {
+      this.pendingMove.x += position.x - this.lastPosition.x
+      this.pendingMove.y += position.z - this.lastPosition.z
+    }
     this.lastPosition.copy(position)
     this.hasLastPosition = true
     if (moved > 2) return // Teleport/Respawn
@@ -320,9 +419,14 @@ export class PlayerAvatar {
     this.hitFlashRemaining = HIT_FLASH_DURATION
     this.teamMaterial.emissive.set(0xffffff)
     this.teamDarkMaterial.emissive.set(0xffffff)
+    if (this.characterMaterials) {
+      this.characterMaterials.team.emissive.set(0xffffff)
+      this.characterMaterials.body.emissive.set(0xffffff)
+    }
   }
 
   update(deltaSeconds: number) {
+    this.updateAnimation(deltaSeconds)
     if (this.slideAmount !== this.slideTarget || this.leanAmount !== this.leanTarget) {
       const step = SLIDE_POSE_SPEED * deltaSeconds
       this.slideAmount += THREE.MathUtils.clamp(this.slideTarget - this.slideAmount, -step, step)
@@ -335,14 +439,52 @@ export class PlayerAvatar {
     if (this.hitFlashRemaining <= 0) this.resetGlow()
   }
 
+  // Stehen/Laufen vorwärts, rückwärts und seitlich nach der Bewegung relativ zur Blickrichtung
+  private updateAnimation(deltaSeconds: number) {
+    const move = this.pendingMove
+    const sample = move.clone()
+    move.set(0, 0)
+    if (!this.mixer || !this.animations || deltaSeconds <= 0 || !this.root.visible) return
+    const yaw = this.root.rotation.y
+    const forward = (-Math.sin(yaw) * sample.x - Math.cos(yaw) * sample.y) / deltaSeconds
+    const right = (Math.cos(yaw) * sample.x - Math.sin(yaw) * sample.y) / deltaSeconds
+    const follow = Math.min(1, MOVE_SMOOTHING * deltaSeconds)
+    this.speedForward += (forward - this.speedForward) * follow
+    this.speedRight += (right - this.speedRight) * follow
+    const speed = Math.hypot(this.speedForward, this.speedRight)
+    const run = THREE.MathUtils.clamp(speed / RUN_FULL_SPEED, 0, 1)
+    const weights = {
+      forward: Math.max(this.speedForward, 0),
+      back: Math.max(-this.speedForward, 0),
+      right: Math.max(this.speedRight, 0),
+      left: Math.max(-this.speedRight, 0),
+    }
+    const sum = weights.forward + weights.back + weights.right + weights.left
+    const timeScale = THREE.MathUtils.clamp(speed / RUN_REFERENCE_SPEED, 0.6, 1.8)
+    this.animations.idle.setEffectiveWeight(1 - run)
+    for (const key of ['forward', 'back', 'left', 'right'] as const) {
+      const action = this.animations[key]
+      action.setEffectiveWeight(sum > 0 ? (weights[key] / sum) * run : 0)
+      action.setEffectiveTimeScale(timeScale)
+    }
+    this.mixer.update(deltaSeconds)
+  }
+
   private resetGlow() {
     this.teamMaterial.emissive.set(TeamColor[this.team]).multiplyScalar(TEAM_GLOW)
     this.teamDarkMaterial.emissive.set(TeamColor[this.team]).multiplyScalar(TEAM_GLOW * 0.55)
+    if (this.characterMaterials) {
+      this.characterMaterials.team.emissive.set(TeamColor[this.team]).multiplyScalar(TEAM_GLOW)
+      this.characterMaterials.body.emissive.set(TeamColor[this.team]).multiplyScalar(MODEL_TEAM_BODY_GLOW)
+    }
   }
 
   dispose() {
+    this.disposed = true
+    this.mixer?.stopAllAction()
     this.root.traverse((object) => {
-      if (object instanceof THREE.Mesh) object.geometry.dispose()
+      // Geometrie des Modells gehört allen Kopien gemeinsam
+      if (object instanceof THREE.Mesh && !(object as THREE.SkinnedMesh).isSkinnedMesh) object.geometry.dispose()
     })
     for (const material of this.materials) material.dispose()
     ;(this.mesh.material as THREE.Material).dispose()

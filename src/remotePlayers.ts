@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { PlayerAvatar } from './playerAvatar'
+import { characterEnabled } from './characterModel'
 import type { PlayerId, PlayerNetworkState, SnapshotEntry } from './shared/protocol'
 import type { Damageable } from './damageable'
 
@@ -80,7 +81,7 @@ export class RemotePlayers {
   }
 
   private add(id: PlayerId, state: PlayerNetworkState): RemotePlayer {
-    const player: RemotePlayer = { avatar: new PlayerAvatar(state.team), samples: [],
+    const player: RemotePlayer = { avatar: new PlayerAvatar(state.team, { character: characterEnabled }), samples: [],
       clockOffset: null,
       spawnProtected: false,
       lastPosition: null,

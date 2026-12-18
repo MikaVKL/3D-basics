@@ -101,6 +101,7 @@ Weiterarbeiten wissen muss.
   Palettenfarbe); `worldBox()` statt BoxGeometry, damit Muster nicht verzerren
 - `src/decorations.ts` – Wandlampen, Rampen-Schilder A/B (reine Optik: nicht
   in solids/shootables, Schüsse gehen durch)
+- `src/characterModel.ts` + `public/models/worker.glb` – glTF-Figur (Quaternius "Worker", Credits in `public/models/CREDITS.md`), vorerst NUR mit `?figur=worker` (`characterEnabled`, `PlayerAvatar(team, {character:true})`, `characterReady`). Teile werden zu 2 skinned Meshes verschmolzen (Körper mit Vertexfarben, Team-Teile Weste/Helm), Hocke/Rutschen/Lehnen per Code (Stauchen/Kippen), Laufanimationen nach Bewegung. Trefferflächen und Waffenkästen unverändert. Offen: Auswahlbildschirm, Netz-Feld, weitere Figuren, Waffe an Handknochen. `tests/character.mjs`, Bilder `tests/character-shots.mjs`.
 - `src/playerAvatar.ts` – Spielerfigur: `root` sichtbar, `mesh` (Körper-Kapsel)
   und `headMesh` (Kopf-Box, `userData.headshot`) unsichtbare Trefferflächen.
   Look: fast schwarze Rüstung (Weste, Helm) mit Leuchtteilen in Teamfarbe
