@@ -1,5 +1,6 @@
 import { isMapId, type MapId } from './shared/maps'
 import type { SkinId } from './shared/skins'
+import type { WeaponSkinChoice } from './shared/weaponSkins'
 import {
   PROTOCOL_VERSION,
   DEFAULT_SERVER_PORT,
@@ -40,6 +41,7 @@ export interface NetworkHandlers {
   getName: () => string
   getLoadout: () => Loadout
   getSkin: () => SkinId
+  getWeaponSkins: () => WeaponSkinChoice
   // Gewünschtes Team (null = automatisch)
   getTeamChoice: () => Team | null
   onWelcome: (team: Team, spawnIndex: number, scores: Scores, killsToWin: number, friendlyFire: boolean, map: MapId) => void
@@ -174,7 +176,7 @@ export class NetworkClient {
     this.socket = socket
 
     socket.addEventListener('open', () => {
-      this.send({ t: 'hello', version: PROTOCOL_VERSION, name: this.handlers.getName(), loadout: this.handlers.getLoadout(), team: this.handlers.getTeamChoice() ?? undefined, skin: this.handlers.getSkin() })
+      this.send({ t: 'hello', version: PROTOCOL_VERSION, name: this.handlers.getName(), loadout: this.handlers.getLoadout(), team: this.handlers.getTeamChoice() ?? undefined, skin: this.handlers.getSkin(), weaponSkins: this.handlers.getWeaponSkins() })
     })
 
     socket.addEventListener('message', (event) => {
@@ -299,6 +301,10 @@ export class NetworkClient {
   private resetPing() {
     this.pingSamples = []
     this.ping = null
+  }
+
+  sendWeaponSkins(skins: WeaponSkinChoice) {
+    this.send({ t: 'weaponSkins', skins })
   }
 
   sendSkin(skin: SkinId) {

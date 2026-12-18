@@ -288,6 +288,7 @@ const network: NetworkClient = new NetworkClient({
   getName: () => nameInput.value,
   getLoadout: () => loadoutScreen.loadout,
   getSkin: () => currentSkin(),
+  getWeaponSkins: () => weaponSkinStore.choice,
   getTeamChoice: () => teamChoice,
   onWelcome: (team, spawnIndex, scores, killsToWin, friendlyFire, serverMap) => {
     followServerMap(serverMap)
@@ -453,6 +454,7 @@ weapon.onSwing = () => {
 weapon.onSwitch = (id) => {
   player.weapon = id
 }
+remotePlayers.getWeaponSkins = (id) => network.roster.get(id)?.weaponSkins
 remotePlayers.getSkin = (id) => network.roster.get(id)?.skin ?? DEFAULT_SKIN
 remotePlayers.onFootstep = (position, sprinting) =>
   sound.playAt(position.y >= UPPER_FLOOR_FROM ? 'stepMetal' : 'step', position, sprinting ? 1 : 0.7)
@@ -549,7 +551,10 @@ const weaponSkinPickers = {
 }
 // Beide Auswahlen teilen die Wahl je Waffe (Primary und Secondary haben nie dieselbe Waffe)
 for (const picker of Object.values(weaponSkinPickers)) {
-  picker.onChange = (weaponId, skin) => weapon.setWeaponSkin(weaponId, skin)
+  picker.onChange = (weaponId, skin) => {
+    weapon.setWeaponSkin(weaponId, skin)
+    network.sendWeaponSkins(weaponSkinStore.choice)
+  }
   weapon.setWeaponSkin(picker.weaponId, picker.choice[picker.weaponId] ?? null)
 }
 loadoutScreen.onChange = (loadout) => {

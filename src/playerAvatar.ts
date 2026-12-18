@@ -6,6 +6,8 @@ import { TeamColor, type Team } from './team'
 import { DEFAULT_WEAPON, type WeaponId } from './shared/weapons'
 import { instantiateCharacter, loadCharacter, type CharacterTemplate } from './characterModel'
 import type { SkinId } from './shared/skins'
+import { instantiateWeaponSkin, loadWeaponSkin } from './weaponSkinModels'
+import { WEAPON_SKINS, type WeaponSkinChoice, type WeaponSkinId } from './shared/weaponSkins'
 
 // Spieler-Figur im Low-Poly-Stil, gesteuert nur über applyState(). Optik
 // und Trefferfläche sind getrennt: "mesh" (Körper-Kapsel) und "headMesh"
@@ -331,6 +333,43 @@ export class PlayerAvatar {
     // weapon.ts liest das Team am Mesh (Friendly-Fire)
     this.mesh.userData.team = team
     this.headMesh.userData.team = team
+  }
+
+  // Waffen-Skins anderer Spieler: Kastenteile weg, Modell an derselben Stelle (Mündung bleibt)
+  private appliedWeaponSkins: Partial<Record<WeaponId, WeaponSkinId>> = {}
+  private skinGroups: Partial<Record<WeaponId, THREE.Group>> = {}
+
+  setWeaponSkins(choice: WeaponSkinChoice) {
+    for (const weapon of Object.keys(this.weaponModels) as WeaponId[]) {
+      const skin = choice[weapon]
+      if (this.appliedWeaponSkins[weapon] === skin) continue
+      this.appliedWeaponSkins[weapon] = skin
+      const holder = this.weaponModels[weapon]
+      this.skinGroups[weapon]?.removeFromParent()
+      delete this.skinGroups[weapon]
+      const main = holder.children.find((c): c is THREE.Mesh => c instanceof THREE.Mesh)
+      if (!skin || !main || WEAPON_SKINS[skin].weapon !== weapon) {
+        for (const child of holder.children) if (child instanceof THREE.Mesh) child.visible = true
+        continue
+      }
+      void loadWeaponSkin(skin).then((template) => {
+        if (this.disposed || this.appliedWeaponSkins[weapon] !== skin) return
+        const depth = (main.geometry as THREE.BoxGeometry).parameters.depth
+        const height = (main.geometry as THREE.BoxGeometry).parameters.height
+        const scale = depth / template.length
+        const group = instantiateWeaponSkin(template)
+        group.scale.setScalar(scale)
+        // Oberkante der Hauptbox, Mündung = vordere Kante
+        group.position.set(main.position.x, main.position.y + height / 2, main.position.z - depth / 2)
+        holder.add(group)
+        for (const child of holder.children) if (child instanceof THREE.Mesh) child.visible = false
+        group.traverse((o) => {
+          const m = o as THREE.Mesh
+          if (m.isMesh) this.materials.push(m.material as THREE.MeshStandardMaterial)
+        })
+        this.skinGroups[weapon] = group
+      }, () => {})
+    }
   }
 
   setWeapon(weapon: WeaponId) {

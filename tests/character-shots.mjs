@@ -11,7 +11,7 @@ try {
   await play(page)
   await wait(400)
   await page.addStyleTag({ content: 'body > *:not(#app) { display: none !important; }' })
-  await page.evaluate((skin) => { window.__skin = skin }, process.env.SKIN ?? 'worker')
+  await page.evaluate(([skin, w]) => { window.__skin = skin; window.__wskins = w ? JSON.parse(w) : null }, [process.env.SKIN ?? 'worker', process.env.WSKINS ?? ''])
   await page.evaluate(async () => {
     const { PlayerAvatar } = await import('/3D-basics/src/playerAvatar.ts')
     const D = __dusk
@@ -38,6 +38,7 @@ try {
       const a = new PlayerAvatar(team, { skin: window.__skin })
       await a.characterReady
       window.__a = a
+      if (window.__wskins) { a.setWeaponSkins(window.__wskins); await new Promise((r) => setTimeout(r, 1500)) }
       window.__state = { ...D.player.getNetworkState(), team, isAlive: true, crouching: false, sliding: false, eyeHeight: 1.7, weapon, yaw: 0, position: { x: -18, y: 1.7, z: 0 } }
       a.applyState(window.__state)
       D.camera.parent.add(a.root)

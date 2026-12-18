@@ -94,7 +94,9 @@ function build(gltf: { scene: THREE.Group }, flipOverride?: boolean): WeaponSkin
     copy.emissiveIntensity = 1
     copy.metalness = Math.min(copy.metalness, 0.2)
     copy.roughness = Math.max(copy.roughness, 0.55)
-    group.add(new THREE.Mesh(geometry, copy))
+    const mesh = new THREE.Mesh(geometry, copy)
+    mesh.userData.sharedGeometry = true // gehört allen Kopien gemeinsam
+    group.add(mesh)
   }
   return { group, length: finalBox.max.z - finalBox.min.z, height: finalBox.max.y - finalBox.min.y }
 }
