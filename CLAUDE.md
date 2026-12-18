@@ -414,6 +414,7 @@ Stolperfallen bei Headless-Tests:
   Dreieck statt Rampe). Abdrücken im Nachladen: `dryFire`-Klick (nur beim
   Drücken). Respawn setzt das Modell sofort ohne Ton. Andere Spieler hören
   das nicht (kein Protokoll).
+- **Hüftstreuung** (Nutzer: "ohne Bloom ist Scopen nutzlos"): jede Waffe soll beim Zielen genauer werden, nicht nur näher: Pistole `hipSpread` 0,012, Schwere Pistole 0,02 (wie Sniper 0,05: schwindet beim Zielen auf 0; Fadenkreuz zeigt sie), Sturmgewehr/MP Bloom, Shotgun Kegel halbiert. `tests/balance.mjs` prüft, dass jede Waffe so etwas hat.
 - **Stamina**: 5 s Dauersprint (Abfluss 20/s, Regeneration 15/s), auf Nutzerwunsch.
 - **Laserstrahl (Leuchtspur) bleibt** (Nutzer mag ihn): heller weißer Kern +
   additiver Schein in der Teamfarbe des Schützen, 0,2 s, quadratisch

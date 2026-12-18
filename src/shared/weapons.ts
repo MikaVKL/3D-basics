@@ -25,7 +25,7 @@ export interface WeaponStats {
   pelletSpread: number
   // Schaden fällt zwischen start und end (Meter) linear auf den Faktor min
   falloff?: { start: number; end: number; min: number }
-  // Zielfernrohr: beim Zielen Linsenbild statt Waffenmodell; hipSpread = Streuung (rad) ohne Zielen,
+  // Zielfernrohr: beim Zielen Linsenbild statt Waffenmodell; hipSpread = Streuung (rad) ohne Zielen (auch Pistolen),
   // sie schwindet mit dem Zielen auf 0
   scoped?: boolean
   hipSpread?: number
@@ -48,6 +48,7 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     drawTime: 0.15,
     pellets: 1,
     pelletSpread: 0,
+    hipSpread: 0.012, // Hüftfeuer streut leicht, Zielen macht genau (sonst brächte Zielen nur Zoom)
   },
   rifle: {
     label: 'Sturmgewehr',
@@ -136,6 +137,7 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     drawTime: 0.25,
     pellets: 1,
     pelletSpread: 0,
+    hipSpread: 0.02,
   },
   smg: {
     label: 'Maschinenpistole',

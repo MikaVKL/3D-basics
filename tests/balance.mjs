@@ -40,6 +40,11 @@ check('MP-Dauerfeuer verliert auf 20 m deutlich (Falloff): DPS 20 m <= 70 % von 
 check('Auf 20 m schlägt die Pistole die MP deutlich (DPS)', dps('pistol', 20) > dps('smg', 20) * 1.4, `${dps('pistol', 20).toFixed(0)} vs ${dps('smg', 20).toFixed(0)}`)
 check('Kopftreffer: Pistole tötet mit weniger Treffern als die MP', ttk('pistol', 5, 2).shots < ttk('smg', 5, 2).shots, `${ttk('pistol', 5, 2).shots} gegen ${ttk('smg', 5, 2).shots}`)
 check('MP: Magazin reicht für einen Kill (25 Schuss), aber nicht für zwei auf 20 m', ttk('smg', 5).magazineOk && ttk('smg', 20).shots * 2 > WEAPONS.smg.magazine, `${ttk('smg', 5).shots} / ${ttk('smg', 20).shots} Schuss`)
+// Zielen muss bei jeder Waffe mehr bringen als Zoom: Hüftstreuung oder Bloom/Kegel, die beim Zielen schrumpfen
+for (const id of [...PRIMARY_WEAPONS, ...SECONDARY_WEAPONS]) {
+  const w = WEAPONS[id]
+  check(`${w.label}: Zielen verbessert die Genauigkeit`, (w.hipSpread ?? 0) > 0 || w.maxSpread > 0 || w.pelletSpread > 0)
+}
 check('MP-Streuung größer als die des Sturmgewehrs (Hitze und Maximum)', WEAPONS.smg.spreadPerHeat > WEAPONS.rifle.spreadPerHeat && WEAPONS.smg.maxSpread > WEAPONS.rifle.maxSpread)
 check('Schwere Pistole: 3 Treffer töten (nur mit Präzision), Magazin klein', heavy.shots === 3 && WEAPONS.heavyPistol.magazine <= 7, `${heavy.shots} Treffer`)
 check('Keine Secondary tötet nah schneller als das Sturmgewehr minus 25 %', [pistol, smg, heavy].every((t) => t.seconds >= ttk('rifle', 5).seconds * 0.75), `Gewehr ${ttk('rifle', 5).seconds.toFixed(2)} s`)

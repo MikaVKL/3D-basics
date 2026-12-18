@@ -119,7 +119,7 @@ try {
   await page.evaluate(() => __dusk.player.spawn({ x: 0, y: 1.7, z: 12, clone() { return this } }))
   await wait(300)
   const pistolCross = await cross()
-  check('Pistole: normales Kreuz (Lücke 4 px)', !pistolCross.melee && Math.abs(pistolCross.gap - 4) < 0.1, JSON.stringify(pistolCross))
+  check('Pistole: Kreuz mit kleiner Hüftlücke (~6 px)', !pistolCross.melee && Math.abs(pistolCross.gap - pistolCross.expected) < 0.2 && pistolCross.gap > 4, JSON.stringify(pistolCross))
   await page.evaluate(() => {
     const W = __dusk.weapon
     W.switchTo('rifle')

@@ -104,6 +104,25 @@ try {
   })
   check('Streuung beim Zielen halbiert', Math.abs(spread.aimed / spread.hip - 0.5) < 0.01 && spread.hip > 0, `${spread.hip.toFixed(4)} -> ${spread.aimed.toFixed(4)} rad`)
 
+  // --- Pistolen: Hüftstreuung, die beim Zielen auf 0 schwindet ---
+  const pistols = await page.evaluate(() => {
+    const w = __dusk.weapon
+    const out = {}
+    for (const id of ['pistol', 'heavyPistol']) {
+      w.switchTo(id)
+      w.switchRemaining = 0
+      w.heat = 0
+      w.aimAmount = 0
+      const hip = w.currentSpread
+      w.aimAmount = 1
+      out[id] = { hip, aimed: w.currentSpread }
+    }
+    return out
+  })
+  for (const [id, v] of Object.entries(pistols)) {
+    check(`${id}: Hüftstreuung > 0, gezielt 0`, v.hip > 0 && v.aimed === 0, `${v.hip.toFixed(4)} -> ${v.aimed.toFixed(4)} rad`)
+  }
+
   // --- Abbruch durch Nachladen / Wechsel, danach wieder ---
   await page.evaluate(() => { __dusk.weapon.ammo = 10; __dusk.weapon.reload() })
   await wait(400)
