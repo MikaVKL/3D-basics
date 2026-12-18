@@ -27,7 +27,7 @@ import { ScoreTable } from './scoreTable'
 import { SoundFx } from './sound'
 import { Effects, CameraShake, SlideView } from './effects'
 import { WEAPONS, type WeaponId } from './shared/weapons'
-import { LoadoutScreen, GadgetPicker, SkinPicker } from './loadoutScreen'
+import { LoadoutScreen, GadgetPicker, SkinPicker, WeaponSkinPicker, loadStoredWeaponSkins } from './loadoutScreen'
 import { skinFromAddress } from './characterModel'
 import { DEFAULT_SKIN } from './shared/skins'
 import { GadgetSystem } from './gadgets'
@@ -542,7 +542,23 @@ const loadoutScreen = new LoadoutScreen(
   document.querySelector<HTMLDivElement>('#loadout-primary')!,
   document.querySelector<HTMLDivElement>('#loadout-secondary')!
 )
-loadoutScreen.onChange = (loadout) => network.sendLoadout(loadout)
+const weaponSkinStore = { choice: loadStoredWeaponSkins() }
+const weaponSkinPickers = {
+  primary: new WeaponSkinPicker(document.querySelector<HTMLDivElement>('#loadout-primary-skin')!, weaponSkinStore, loadoutScreen.loadout.primary),
+  secondary: new WeaponSkinPicker(document.querySelector<HTMLDivElement>('#loadout-secondary-skin')!, weaponSkinStore, loadoutScreen.loadout.secondary),
+}
+// Beide Auswahlen teilen die Wahl je Waffe (Primary und Secondary haben nie dieselbe Waffe)
+for (const picker of Object.values(weaponSkinPickers)) {
+  picker.onChange = (weaponId, skin) => weapon.setWeaponSkin(weaponId, skin)
+  weapon.setWeaponSkin(picker.weaponId, picker.choice[picker.weaponId] ?? null)
+}
+loadoutScreen.onChange = (loadout) => {
+  network.sendLoadout(loadout)
+  for (const slot of ['primary', 'secondary'] as const) {
+    weaponSkinPickers[slot].setWeapon(loadout[slot])
+    weapon.setWeaponSkin(loadout[slot], weaponSkinPickers[slot].choice[loadout[slot]] ?? null)
+  }
+}
 const skinPicker = new SkinPicker(document.querySelector<HTMLDivElement>('#loadout-skin')!)
 skinPicker.onChange = (skin) => network.sendSkin(skin)
 const gadgetPickers: Record<GadgetSlot, GadgetPicker> = {

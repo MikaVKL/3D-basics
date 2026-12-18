@@ -1,3 +1,4 @@
+import type { WeaponSkinId } from './shared/weaponSkins'
 import * as THREE from 'three'
 import { Palette } from './palette'
 import { WeaponView } from './weaponView'
@@ -198,6 +199,11 @@ export class Weapon {
 
   // Nach dem Respawn: alles voll, Startwaffe in der Hand
   // loadout: gewählte Waffen, wirken ab diesem Leben (Beitritt/Respawn)
+  // Waffen-Skin (nur Aussehen) für die eigene Waffe
+  setWeaponSkin(weapon: WeaponId, skin: WeaponSkinId | null) {
+    void this.view.setSkin(weapon, skin)
+  }
+
   resetLoadout(loadout?: Loadout) {
     if (loadout) this.slots = loadoutSlots(loadout)
     this.ammoByWeapon = fullMagazines()

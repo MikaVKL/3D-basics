@@ -1932,3 +1932,7 @@ body {
     --minimap-w: 124px;
   }
 }
+
+.weapon-skin-picker {
+  margin-top: 0.4rem;
+}

@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import { instantiateWeaponSkin, loadWeaponSkin } from './weaponSkinModels'
+import type { WeaponSkinId } from './shared/weaponSkins'
 import { Palette } from './palette'
 import type { WeaponId } from './shared/weapons'
 
@@ -51,6 +53,9 @@ interface Model {
   aimZ: number
   // Messer: Stoß nach vorn statt Rückstoß
   stab: boolean
+  // Waffen-Skin (glTF) anstelle der Kastenteile
+  skin?: { id: WeaponSkinId; group: THREE.Group }
+  sightTop: number
 }
 
 function part(
@@ -410,8 +415,43 @@ export class WeaponView {
       }
     }
     const aimZ = Math.min(AIM_Z, -AIM_MIN_REAR_DISTANCE - group.position.z - rear)
-    return { group, muzzle, recoilScale, aimX, aimY, aimZ, stab }
+    return { group, muzzle, recoilScale, aimX, aimY, aimZ, stab, sightTop }
   }
+
+  // Waffen-Skin einsetzen (null = Standardmodell). Skala = Länge des Kastenmodells, Mündung bleibt am selben Punkt
+  async setSkin(id: WeaponId, skin: WeaponSkinId | null) {
+    const model = this.models[id]
+    if (model.skin?.id === skin) return
+    const wanted = skin
+    this.wantedSkins[id] = wanted
+    const template = wanted ? await loadWeaponSkin(wanted).catch(() => null) : null
+    if (this.wantedSkins[id] !== wanted) return // inzwischen etwas anderes gewählt
+    if (model.skin) {
+      model.skin.group.removeFromParent()
+      for (const m of model.skin.group.children) (m as THREE.Mesh).material instanceof THREE.Material && ((m as THREE.Mesh).material as THREE.Material).dispose()
+      model.skin = undefined
+      for (const child of model.group.children) if (child !== model.muzzle) child.visible = true
+    }
+    if (!template || !wanted) return
+    // Länge des Kastenmodells (vorn bis hinten) ausmessen, solange es sichtbar ist
+    let rear = -Infinity
+    for (const child of model.group.children) {
+      if (child instanceof THREE.Mesh && child.geometry instanceof THREE.BoxGeometry) {
+        rear = Math.max(rear, child.position.z + child.geometry.parameters.depth / 2)
+        child.visible = false
+      }
+    }
+    const front = model.muzzle.position.z
+    const scale = (rear - front) / template.length
+    const group = instantiateWeaponSkin(template)
+    group.scale.setScalar(scale)
+    group.position.set(0, model.sightTop, front)
+    model.group.add(group)
+    model.skin = { id: wanted, group }
+    model.muzzle.position.y = model.sightTop - template.height * scale * 0.25
+  }
+
+  private readonly wantedSkins: Partial<Record<WeaponId, WeaponSkinId | null>> = {}
 
   setWeapon(id: WeaponId) {
     this.currentId = id

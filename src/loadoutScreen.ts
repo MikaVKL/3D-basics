@@ -11,6 +11,7 @@ import {
   type WeaponId,
 } from './shared/weapons'
 import { weaponIcon } from './weaponIcons'
+import { WEAPON_SKINS, sanitizeWeaponSkins, skinsOfWeapon, type WeaponSkinChoice, type WeaponSkinId } from './shared/weaponSkins'
 import { DEFAULT_SKIN, SKIN_IDS, isSkinId, type SkinId } from './shared/skins'
 import { GADGETS, GADGET_SLOT, SLOT_DEFAULT, gadgetsOfSlot, isGadgetId, type GadgetId, type GadgetSlot } from './shared/gadgets'
 
@@ -326,5 +327,98 @@ export class SkinPicker {
       card.setAttribute('aria-selected', String(id === this.skin))
     }
     this.dropdown.setSummary(...textBlock(SKIN_INFO[this.skin].label, SKIN_INFO[this.skin].description))
+  }
+}
+
+const WEAPON_SKIN_KEY = 'duskArena.weaponSkins'
+
+export function loadStoredWeaponSkins(): WeaponSkinChoice {
+  try {
+    return sanitizeWeaponSkins(JSON.parse(localStorage.getItem(WEAPON_SKIN_KEY) ?? '{}'))
+  } catch {
+    return {}
+  }
+}
+
+// Waffen-Skin zur gerade gewählten Waffe eines Platzes (Aufklappliste unter der Waffenwahl); Wahl je Waffe gemerkt
+export class WeaponSkinPicker {
+  // Gemeinsam für beide Plätze (eine Wahl je Waffe), darum ein geteiltes Objekt
+  readonly store: { choice: WeaponSkinChoice }
+  get choice(): WeaponSkinChoice {
+    return this.store.choice
+  }
+  onChange?: (weapon: WeaponId, skin: WeaponSkinId | null) => void
+  private weapon: WeaponId
+  get weaponId(): WeaponId {
+    return this.weapon
+  }
+  private readonly root: HTMLElement
+  private dropdown: Dropdown
+
+  constructor(root: HTMLElement, store: { choice: WeaponSkinChoice }, weapon: WeaponId) {
+    this.root = root
+    this.store = store
+    this.weapon = weapon
+    this.dropdown = new Dropdown(root)
+    this.build()
+  }
+
+  // Andere Waffe gewählt: Liste neu aufbauen
+  setWeapon(weapon: WeaponId) {
+    if (weapon === this.weapon) return
+    this.weapon = weapon
+    this.root.replaceChildren()
+    this.dropdown = new Dropdown(this.root)
+    this.build()
+  }
+
+  private options(): Array<WeaponSkinId | null> {
+    return [null, ...skinsOfWeapon(this.weapon)]
+  }
+
+  private build() {
+    const options = this.options()
+    this.root.classList.toggle('hidden', options.length === 1)
+    for (const id of options) {
+      const card = document.createElement('button')
+      card.type = 'button'
+      card.className = 'gadget-card'
+      card.dataset.weaponSkin = id ?? 'default'
+      card.setAttribute('role', 'option')
+      card.append(...textBlock(id ? WEAPON_SKINS[id].label : 'Standard', id ? 'Modell aus dem Waffenpaket' : 'Neon-Modell des Spiels'))
+      card.addEventListener('click', (event) => {
+        event.stopPropagation()
+        this.choose(id)
+        this.dropdown.close()
+      })
+      this.dropdown.list.append(card)
+    }
+    this.refresh()
+  }
+
+  choose(skin: WeaponSkinId | null) {
+    if ((this.choice[this.weapon] ?? null) === skin) return
+    if (skin) this.store.choice = { ...this.store.choice, [this.weapon]: skin }
+    else {
+      const { [this.weapon]: _removed, ...rest } = this.store.choice
+      this.store.choice = rest
+    }
+    try {
+      localStorage.setItem(WEAPON_SKIN_KEY, JSON.stringify(this.choice))
+    } catch {
+      // privater Modus: gilt nur für diese Sitzung
+    }
+    this.refresh()
+    this.onChange?.(this.weapon, skin)
+  }
+
+  private refresh() {
+    const current = this.choice[this.weapon] ?? null
+    for (const card of this.dropdown.list.children) {
+      const selected = (card as HTMLElement).dataset.weaponSkin === (current ?? 'default')
+      card.classList.toggle('selected', selected)
+      card.setAttribute('aria-selected', String(selected))
+    }
+    this.dropdown.setSummary(...textBlock(current ? WEAPON_SKINS[current].label : 'Standard', 'Aussehen der Waffe'))
   }
 }
