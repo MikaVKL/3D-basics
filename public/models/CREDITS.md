@@ -14,5 +14,5 @@ falls eine Lizenz Namensnennung verlangt. Alle Modelle sind unverändert überno
 ## Waffen (`weapons/`, "Low Poly Firearms Bundle")
 
 `p226`, `p320`, `revolver38`, `magnum`, `mpx`, `mp5`, `mp5sd`, `mk14`, `mdr`, `m21`, `srsa1`, `chassis`
-(Precision Rifle Chassis), `sr1mp`. Urheber des Pakets: nicht bekannt (Angabe liegt dem Download nicht bei).
+(Precision Rifle Chassis), `sr1mp`. Lizenz laut Projektinhaber: CC0 (Public Domain). Urheber des Pakets: nicht bekannt (Angabe liegt dem Download nicht bei).
 Nicht verwendet: RPG Launcher.
