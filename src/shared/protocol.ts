@@ -3,9 +3,10 @@
 import type { Team } from '../team.ts'
 import type { Loadout, WeaponId } from './weapons.ts'
 import type { GadgetId } from './gadgets.ts'
+import type { MapId } from './maps.ts'
 
 // Bei jeder inkompatiblen Änderung erhöhen (alte, gecachte Clients werden abgewiesen)
-export const PROTOCOL_VERSION = 22
+export const PROTOCOL_VERSION = 23
 
 export const MAX_PLAYERS = 8
 export const MAX_NAME_LENGTH = 16
@@ -106,6 +107,8 @@ export type ServerMessage =
       killsToWin: number
       // Friendly Fire an: auch Teamkameraden nehmen Schaden (vorerst Standard des Servers; optional, kein Protokollbruch)
       friendlyFire?: boolean
+      // Karte des Servers (fehlt bei älteren Servern = Nexus)
+      map?: MapId
     }
   | { t: 'roster'; players: RosterEntry[] }
   | { t: 'rejected'; reason: RejectReason }

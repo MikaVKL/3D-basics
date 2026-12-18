@@ -16,3 +16,6 @@ services:
     envVars:
       - key: ALLOWED_ORIGINS
         value: https://mikavkl.github.io
+      # Karte des Servers: nexus oder skyline (der Client folgt automatisch)
+      - key: MAP
+        value: skyline

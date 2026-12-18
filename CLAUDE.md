@@ -431,7 +431,7 @@ Stolperfallen bei Headless-Tests:
   Server mit `off`, weil sie absichtlich teleportieren (Bot-Test und
   movement-enforce mit enforce). Neue Bewegungsmechaniken (schneller als
   13 m/s, größere Sprünge) müssen die Konstanten dort mit anheben,
-  sonst gibt es Rubber-Band. PROTOCOL_VERSION 22.
+  sonst gibt es Rubber-Band. PROTOCOL_VERSION 23.
 
 - **Spielerfigur** (Lasertag-Look, abgestimmt): Weste mit Diagonalgurt vorn und
   hinten, Leuchtgürtel, Ringe an Armen/Beinen, Helm mit Visier und Antenne,
@@ -443,6 +443,8 @@ Stolperfallen bei Headless-Tests:
   Kontrast klären.
 - **Keine Kollision zwischen Spielern** (Empfehlung angenommen: Lasertag-
   üblich, keine Blockade-Streits an Engstellen, Server prüft nicht mehr).
+
+- **Karte online** (`src/shared/maps.ts`: `MapId`, `MAP_LAYOUTS` mit Spawns/Grenzen/Absturzhöhe; Server-Variable `MAP=nexus|skyline`, Standard nexus, `render.yaml` setzt skyline): Server meldet die Karte in `welcome.map` und `GET /teams`; der Client merkt sie (`duskArena.map`) und lädt bei Abweichung neu (`followServerMap`, die Arena wird beim Start gebaut; `?map=` hat Vorrang und lädt nie neu). Skyline online: Absturz unter `fallY` tötet der Server (`fallOut`, Kill mit killer = victim, kein Punkt), Flugmodus nur offline, Minimap auf Skyline aus (kennt keine Höhen). Noch offen: Bewegungsprüfung mit Hausdächern ungeprüft (nur Beitritt/Absturz getestet), Kartenrotation. `tests/skyline-online.mjs`.
 
 ## Offene Ideen / nächste Schritte
 

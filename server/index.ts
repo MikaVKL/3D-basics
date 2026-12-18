@@ -15,7 +15,7 @@ import {
   type RosterEntry,
   type RoundStat,
 } from '../src/shared/protocol.ts'
-import { ARENA_BOUNDS, SPAWN_POINTS } from '../src/shared/arenaLayout.ts'
+import { isMapId, MAP_LAYOUTS, type MapId } from '../src/shared/maps.ts'
 import { checkMovement, createMovementCheck, type MovementCheck } from '../src/shared/movementRules.ts'
 import {
   MAX_HEALTH,
@@ -52,6 +52,13 @@ const STALE_STATE_MS = 15000
 // (per Umgebungsvariable kürzer, nur für Tests)
 // Friendly Fire (Nutzerwunsch, vorerst an): Teamkameraden nehmen Schaden; FRIENDLY_FIRE=off schaltet es wieder aus
 const FRIENDLY_FIRE = process.env.FRIENDLY_FIRE !== 'off'
+
+// Karte dieses Servers (MAP=nexus|skyline); der Client baut sie nach dem Beitritt passend auf
+const MAP_ID: MapId = isMapId(process.env.MAP) ? process.env.MAP : 'nexus'
+const LAYOUT = MAP_LAYOUTS[MAP_ID]
+const SPAWN_POINTS = LAYOUT.spawnPoints
+const ARENA_BOUNDS = LAYOUT.bounds
+const MAX_HEIGHT = LAYOUT.maxHeight
 const AFK_TIMEOUT_MS = Number(process.env.AFK_TIMEOUT_MS) || 90000
 
 interface Client {
@@ -222,7 +229,6 @@ function parseMessage(data: unknown): ClientMessage | null {
 
 // Fängt nur Unsinn ab, prüft keine Bewegung
 const BOUNDS_MARGIN = 2
-const MAX_HEIGHT = 30
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value)
@@ -414,7 +420,7 @@ const httpServer = createServer((request, response) => {
   // Teamstärken fürs Startmenü (vor dem Beitritt); nur Zahlen, daher offen für jede Herkunft
   if (request.url?.split('?')[0] === '/teams') {
     response.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' })
-    response.end(JSON.stringify({ ...teamSizes(), max: MAX_PLAYERS }))
+    response.end(JSON.stringify({ ...teamSizes(), max: MAX_PLAYERS, map: MAP_ID }))
     return
   }
   response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
@@ -503,6 +509,7 @@ wss.on('connection', (socket) => {
         scores,
         killsToWin: KILLS_TO_WIN_ACTIVE,
         friendlyFire: FRIENDLY_FIRE,
+        map: MAP_ID,
       })
       broadcastRoster()
       if (nextRoundAt !== null && roundWinner !== null) {
@@ -546,6 +553,7 @@ wss.on('connection', (socket) => {
         }
         client.state = state
         client.stateTime = message.time
+        if (LAYOUT.fallY !== null && state.position.y - state.eyeHeight < LAYOUT.fallY) fallOut(client, now)
       }
     } else if (message.t === 'ping') {
       // Zählt bewusst nicht als Aktivität (AFK-Erkennung)
@@ -645,6 +653,18 @@ function handleHit(shooter: Client, targetId: unknown, headshotFlag: boolean, ra
     if (target.team !== shooter.team && scores[shooter.team] >= KILLS_TO_WIN_ACTIVE) endRound(shooter.team, now)
     console.log(`Spieler ${shooter.id} hat Spieler ${target.id} eliminiert (${scores.red}:${scores.blue})`)
   }
+}
+
+// Abgestürzt (Skyline: unter die Dächer gefallen): zählt als Tod ohne Punkt fürs Gegnerteam
+function fallOut(client: Client, now: number) {
+  if (!isAlive(client) || nextRoundAt !== null) return
+  client.vitals.health = 0
+  client.vitals.shield = 0
+  client.respawnAt = now + RESPAWN_DELAY * 1000
+  client.deaths += 1
+  broadcast({ t: 'kill', killer: client.id, victim: client.id, scores, headshot: false, weapon: client.state?.weapon ?? 'pistol' })
+  broadcastRoster()
+  console.log(`Spieler ${client.id} ist abgestürzt`)
 }
 
 function sanitizeVec3(raw: unknown): Vec3 | null {

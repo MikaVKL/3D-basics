@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { createConcreteTexture, createCorrugatedTexture, createFloorTexture, createMetalTexture, createWoodTexture, floorOverlay, worldBox, CRATE_TILE, PANEL_TILE } from './surfaceTextures'
+import { SKYLINE_FALL_Y, SKYLINE_SPAWNS } from './shared/maps'
 import { addEdgeOutline, bakeStaticParts, createWedgeGeometry, type ArenaResult, type Ramp, type Solid } from './arena'
 
 // Karte "Skyline" (Testgerüst, nur über ?map=skyline und nur offline): drei Hochhäuser ohne Boden dazwischen
@@ -15,7 +16,7 @@ const WINDOW_SILL = 1 // Brüstung der Fenster (m über dem Boden)
 const WINDOW_TOP = 2.2 // Fensterunterkante 1, Oberkante 2,2 m: 2 m breit, 1,2 m hoch (geduckt auf der Brüstung ist der Kopf 1,3 m hoch: man kriecht nicht hindurch)
 const BELOW = -60 // Gebäudekörper reichen bis tief in den Nebel
 
-export const SKYLINE_FALL_Y = -20 // darunter: Absturz
+export { SKYLINE_FALL_Y } // darunter: Absturz (Wert in shared/maps.ts, der Server braucht ihn auch)
 
 // Tageslicht statt Lasertag-Dämmerung (Nutzerwunsch): Sonne, blauer Himmel, heller Dunst, helle Oberflächen.
 // Mehrere Vorlagen zum Vergleichen (Nutzer: "sieht nach Baustelle aus"), Wahl über ?look=<name>, Standard "hafen" (Nutzerwahl).
@@ -77,15 +78,6 @@ function chooseLook(): SkylineLook {
 }
 
 export const SKYLINE_LOOK = chooseLook()
-
-// Augenhöhe 1,7 über dem Hallenboden; je zwei Spawns pro Seite in der eigenen Halle
-// weit auseinander (vorher 3-4 m Abstand): Westwand Nord/Süd, Mitte Nord, Ostseite vor der Skybridge-Tür
-const HALL_SPAWNS: Array<[number, number]> = [
-  [-27.5, -6.5],
-  [-27.5, 1.5],
-  [-21, -6.5],
-  [-17.5, -1],
-]
 
 export function buildSkylineArena(): ArenaResult {
   const group = new THREE.Group()
@@ -320,8 +312,7 @@ export function buildSkylineArena(): ArenaResult {
   bakeStaticParts(group, new Set())
 
   const spawnPoints: THREE.Vector3[] = []
-  for (const [x, z] of HALL_SPAWNS) spawnPoints.push(new THREE.Vector3(x, FLOOR + 1.7, z))
-  for (const [x, z] of HALL_SPAWNS) spawnPoints.push(new THREE.Vector3(-x, FLOOR + 1.7, -z))
+  for (const p of SKYLINE_SPAWNS) spawnPoints.push(new THREE.Vector3(p.x, p.y, p.z))
 
   return { group, solids, spawnPoints, ramps, shootables: [...solids.map((s) => s.mesh), ...shootableExtras] }
 }

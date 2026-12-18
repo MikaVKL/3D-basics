@@ -1,3 +1,4 @@
+import { isMapId, type MapId } from './shared/maps'
 import {
   PROTOCOL_VERSION,
   DEFAULT_SERVER_PORT,
@@ -39,7 +40,7 @@ export interface NetworkHandlers {
   getLoadout: () => Loadout
   // Gewünschtes Team (null = automatisch)
   getTeamChoice: () => Team | null
-  onWelcome: (team: Team, spawnIndex: number, scores: Scores, killsToWin: number, friendlyFire: boolean) => void
+  onWelcome: (team: Team, spawnIndex: number, scores: Scores, killsToWin: number, friendlyFire: boolean, map: MapId) => void
   // Snapshot ohne den eigenen Eintrag
   onSnapshot: (players: SnapshotEntry[]) => void
   onOwnVitals: (health: number, shield: number, spawnProtected: boolean) => void
@@ -130,13 +131,13 @@ export class NetworkClient {
   }
 
   // Spielerzahl je Team für das Startmenü (ohne Beitritt); null = Server nicht erreichbar/kein Server
-  async fetchTeamCounts(): Promise<{ red: number; blue: number; max: number } | null> {
+  async fetchTeamCounts(): Promise<{ red: number; blue: number; max: number; map: MapId } | null> {
     if (!this.url) return null
     try {
       const response = await fetch(this.url.replace(/^ws/, 'http') + '/teams', { cache: 'no-store' })
       const data = await response.json()
       return typeof data.red === 'number' && typeof data.blue === 'number'
-        ? { red: data.red, blue: data.blue, max: Number(data.max) || 0 }
+        ? { red: data.red, blue: data.blue, max: Number(data.max) || 0, map: isMapId(data.map) ? data.map : 'nexus' }
         : null
     } catch {
       return null
@@ -219,7 +220,7 @@ export class NetworkClient {
         this.localId = message.id
         this.life = 0
         this.resetPing()
-        this.handlers.onWelcome(message.team, message.spawnIndex, message.scores, message.killsToWin, message.friendlyFire === true)
+        this.handlers.onWelcome(message.team, message.spawnIndex, message.scores, message.killsToWin, message.friendlyFire === true, isMapId(message.map) ? message.map : 'nexus')
         break
       case 'roster':
         this.roster.clear()

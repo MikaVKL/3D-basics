@@ -3,6 +3,7 @@ import './style.css'
 import { Palette } from './palette'
 import { createSky } from './sky'
 import { buildArena } from './arena'
+import { isMapId, type MapId } from './shared/maps'
 import { buildSkylineArena, SKYLINE_FALL_Y, SKYLINE_LOOK } from './arenaSkyline'
 import { Player } from './player'
 import { LookControl } from './lookControl'
@@ -35,7 +36,30 @@ import { weaponIcon } from './weaponIcons'
 
 const scene = new THREE.Scene()
 // Testkarte Skyline (?map=skyline): offline, Tageslicht, Abgrund im hellen Dunst, Flugmodus mit H
-const isSkyline = new URLSearchParams(location.search).get('map') === 'skyline'
+// Karte: ?map= (Test) vor der zuletzt vom Server gemeldeten (localStorage) vor Nexus. Meldet der Server eine
+// andere, merken wir sie und laden die Seite neu (die Arena wird beim Start gebaut)
+const MAP_STORAGE_KEY = 'duskArena.map'
+const mapFromUrl = new URLSearchParams(location.search).get('map')
+const mapId: MapId = isMapId(mapFromUrl)
+  ? mapFromUrl
+  : (() => {
+      try {
+        const stored = localStorage.getItem(MAP_STORAGE_KEY)
+        return isMapId(stored) ? stored : 'nexus'
+      } catch {
+        return 'nexus'
+      }
+    })()
+const isSkyline = mapId === 'skyline'
+function followServerMap(serverMap: MapId) {
+  if (serverMap === mapId || isMapId(mapFromUrl)) return
+  try {
+    localStorage.setItem(MAP_STORAGE_KEY, serverMap)
+  } catch {
+    return
+  }
+  location.reload()
+}
 scene.background = new THREE.Color(isSkyline ? SKYLINE_LOOK.background : Palette.sky)
 const sky = createSky(isSkyline ? SKYLINE_LOOK.sky : undefined)
 scene.add(sky)
@@ -259,7 +283,9 @@ const network: NetworkClient = new NetworkClient({
   getName: () => nameInput.value,
   getLoadout: () => loadoutScreen.loadout,
   getTeamChoice: () => teamChoice,
-  onWelcome: (team, spawnIndex, scores, killsToWin, friendlyFire) => {
+  onWelcome: (team, spawnIndex, scores, killsToWin, friendlyFire, serverMap) => {
+    followServerMap(serverMap)
+    player.flying = false
     weapon.friendlyFire = friendlyFire
     scoreGoal.textContent = `Erstes Team mit ${killsToWin} Kills gewinnt`
     setLocalTeam(team)
@@ -288,7 +314,7 @@ const network: NetworkClient = new NetworkClient({
       if (ground && team) effects.deathBurst(ground, ground.y, TeamColor[team])
     }
     scoreboard.setScores(scores)
-    if (killer === network.localId) {
+    if (killer === network.localId && victim !== killer) {
       hitFeedback.showHit(true)
       sound.play('kill')
     }
@@ -479,7 +505,7 @@ function setActive(active: boolean) {
   if (active) {
     sound.unlock()
     overlayNotice.textContent = ''
-    if (isSkyline) showNotice('Testkarte Skyline (offline) · H: Flugmodus')
+    if (isSkyline) showNotice('Karte Skyline · H: Flugmodus (nur offline)')
     cancelLeave()
     network.join()
   } else {
@@ -571,6 +597,7 @@ function renderTeamChoice() {
 let teamPoll: ReturnType<typeof setInterval> | null = null
 async function refreshTeamCounts() {
   const counts = await network.fetchTeamCounts()
+  if (counts) followServerMap(counts.map)
   for (const team of TEAMS) {
     const n = counts?.[team]
     teamCountLabels.get(team)!.textContent = n === undefined ? '–' : n === 1 ? '1 Spieler' : `${n} Spieler`
@@ -755,6 +782,7 @@ aimToggleCheckbox.addEventListener('change', () => {
 if (isSkyline) {
   window.addEventListener('keydown', (event) => {
     if (event.code !== 'KeyH' || event.repeat || event.target instanceof HTMLInputElement) return
+    if (network.status === 'online') return
     player.flying = !player.flying
     showNotice(player.flying ? 'Flugmodus an (H zum Beenden)' : 'Flugmodus aus')
   })
@@ -773,6 +801,8 @@ document.querySelector('#settings-reset-button')!.addEventListener('click', (eve
 })
 
 showSettingValues()
+// Gleich beim Laden fragen, welche Karte der Server spielt (sonst erst beim Beitritt, mit Neuladen)
+if (network.hasServer) void network.fetchTeamCounts().then((counts) => counts && followServerMap(counts.map))
 applySettings()
 
 if (isTouchDevice) {
@@ -1187,8 +1217,8 @@ function animate() {
   if (isActive) {
     player.update(deltaSeconds)
     updateOwnFootsteps()
-    // Skyline: unter die Dächer gefallen = Absturz, neu an einem Spawn (online später durch den Server)
-    if (isSkyline && !player.flying && player.isAlive && player.feetHeight < SKYLINE_FALL_Y) {
+    // Skyline offline: unter die Dächer gefallen = neu an einem Spawn (online tötet der Server)
+    if (isSkyline && network.status !== 'online' && !player.flying && player.isAlive && player.feetHeight < SKYLINE_FALL_Y) {
       player.spawn(arena.spawnPoints[Math.floor(Math.random() * arena.spawnPoints.length)])
       showNotice('Abgestürzt')
     }
