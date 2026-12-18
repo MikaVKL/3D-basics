@@ -59,6 +59,27 @@ try {
   check(b.idle < 0.05, `Banane steht ruhig (Beinwinkel ${b.idle.toFixed(3)})`)
   check(b.maxSwing > 0.5, `Beine schwingen beim Laufen (max ${b.maxSwing.toFixed(2)} rad)`)
   check(Math.abs(b.arm) > 1.2, `Arme zeigen nach vorn (${b.arm.toFixed(2)} rad)`)
+  // Waffe in der Hand: Kastenwaffe folgt dem Handgelenk (Worker) bzw. der Armspitze (Banane); Kastenfigur bleibt am festen Platz
+  const hand = await page.evaluate(async () => {
+    const { PlayerAvatar } = await import('/3D-basics/src/playerAvatar.ts')
+    const out = {}
+    for (const skin of ['box', 'worker', 'banana']) {
+      const a = new PlayerAvatar('red', { skin })
+      await a.characterReady
+      const state = { ...__dusk.player.getNetworkState(), team: 'red', isAlive: true, crouching: false, sliding: false, eyeHeight: 1.7, weapon: 'rifle', yaw: 0, position: { x: 0, y: 1.7, z: 0 } }
+      a.applyState(state)
+      for (let i = 0; i < 10; i++) a.update(1 / 30)
+      const rest = a.weaponModels.rifle.position.clone()
+      const ys = []
+      for (let i = 0; i < 40; i++) { state.position.z -= 0.2; a.applyState(state); a.update(1 / 30); ys.push(a.weaponModels.rifle.position.y) }
+      out[skin] = { rest: [rest.x, rest.y, rest.z].map((v) => +v.toFixed(2)), spread: +(Math.max(...ys) - Math.min(...ys)).toFixed(3) }
+      a.dispose()
+    }
+    return out
+  })
+  check(hand.box.rest.every((v) => v === 0) && hand.box.spread === 0, 'Kastenfigur: Waffe am festen Platz', JSON.stringify(hand.box))
+  check(hand.worker.rest.some((v) => v !== 0) && hand.worker.spread > 0.005, 'Bauarbeiter: Waffe folgt der Hand', JSON.stringify(hand.worker))
+  check(hand.banana.rest.some((v) => v !== 0) && hand.banana.spread > 0.005, 'Banane: Waffe folgt der Hand', JSON.stringify(hand.banana))
   check(!r.plainModel, 'ohne Flag: Kastenfigur')
   check(r.model, 'Modell geladen')
   check(r.skinned === 2, `2 Skinned-Meshes (${r.skinned})`)

@@ -43,6 +43,10 @@ const MODEL_CROUCH_SQUASH = 0.3
 const MODEL_SLIDE_SQUASH = 0.25
 const MODEL_SLIDE_TILT = 0.6 // rad
 const MODEL_TEAM_BODY_GLOW = 0.12
+// Länge von der Schulter bis zur Hand beim Bananen-Typ (m)
+const BANANA_HAND_REACH = 0.6
+// Punkt der Waffenkästen (Avatar-Koordinaten), der in der Hand liegt
+const WEAPON_GRIP = new THREE.Vector3(0.18, 1.25, -0.45)
 const BANANA_YAW = Math.PI / 2 // das Modell blickt nach +x, die Figur nach -z
 // Laufanimationen nach Tempo (m/s): ab RUN_FULL_SPEED nur noch Laufen, darunter wird zum Stehen übergeblendet
 const RUN_FULL_SPEED = 2.5
@@ -101,6 +105,9 @@ export class PlayerAvatar {
   private rig: { root: THREE.Bone; legL: THREE.Bone; legR: THREE.Bone; armL: THREE.Bone; armR: THREE.Bone } | null = null
   private bobPhase = 0
   private stridePhase = 0
+  // Punkt der Figur, an dem die Waffe gehalten wird (Handgelenk bzw. Armspitze); null = fester Platz vor dem Körper
+  private handTarget: THREE.Object3D | null = null
+  private readonly handPosition = new THREE.Vector3()
   private disposed = false
   private modelPivot: THREE.Group | null = null
   private mixer: THREE.AnimationMixer | null = null
@@ -290,6 +297,11 @@ export class PlayerAvatar {
         // Arme: erst um y nach vorn, dann um z anheben
         this.rig.armL.rotation.order = 'ZYX'
         this.rig.armR.rotation.order = 'ZYX'
+        // Rechte Hand der Figur (+x im Avatar) = Arm bei +z im Modell; Hand = Spitze des Arms
+        const hand = new THREE.Object3D()
+        hand.position.set(0, 0, BANANA_HAND_REACH)
+        this.rig.armL.add(hand)
+        this.handTarget = hand
         this.poseRig(0, 0)
       }
       this.setTeam(this.team)
@@ -324,6 +336,7 @@ export class PlayerAvatar {
       right: action('Run_Right'),
     }
     this.animations.idle.setEffectiveWeight(1)
+    this.handTarget = model.getObjectByName('WristR') ?? model.getObjectByName('Wrist.R') ?? null
     this.setTeam(this.team)
     this.applyPose()
   }
@@ -525,9 +538,20 @@ export class PlayerAvatar {
       this.leanAmount += THREE.MathUtils.clamp(this.leanTarget - this.leanAmount, -leanStep, leanStep)
       this.applyPose()
     }
+    this.followHand()
     if (this.hitFlashRemaining <= 0) return
     this.hitFlashRemaining -= deltaSeconds
     if (this.hitFlashRemaining <= 0) this.resetGlow()
+  }
+
+  // Waffe in die Hand: Kasten-Waffen folgen dem Handgelenk (Lage bleibt waagerecht nach vorn, nur der Ort folgt)
+  private followHand() {
+    if (!this.handTarget) return
+    this.root.updateMatrixWorld(true)
+    this.handTarget.getWorldPosition(this.handPosition)
+    this.upperBody.worldToLocal(this.handPosition)
+    this.handPosition.sub(WEAPON_GRIP)
+    for (const holder of Object.values(this.weaponModels)) holder.position.copy(this.handPosition)
   }
 
   // Stehen/Laufen vorwärts, rückwärts und seitlich nach der Bewegung relativ zur Blickrichtung
