@@ -1,7 +1,6 @@
 import * as THREE from 'three'
 import { PlayerAvatar } from './playerAvatar'
 import type { SkinId } from './shared/skins'
-import type { WeaponSkinChoice } from './shared/weaponSkins'
 import type { PlayerId, PlayerNetworkState, SnapshotEntry } from './shared/protocol'
 import type { Damageable } from './damageable'
 
@@ -23,7 +22,6 @@ interface Sample {
 interface RemotePlayer {
   avatar: PlayerAvatar
   skin: SkinId
-  weaponSkinsKey: string
   samples: Sample[]
   // Sender-Uhr minus eigene Uhr, am schnellsten Paket ausgerichtet
   // (Jitter fängt der Interpolations-Puffer auf)
@@ -41,7 +39,6 @@ export class RemotePlayers {
   private readonly onHit: (id: PlayerId, headshot: boolean, pellets?: { hit: number; head: number }) => void
   // Aussehen laut Spielerliste (fehlt = Standardfigur); Wechsel tauscht die Figur aus
   getSkin: (id: PlayerId) => SkinId = () => 'box'
-  getWeaponSkins: (id: PlayerId) => WeaponSkinChoice | undefined = () => undefined
   // Schritt eines Gegners (für räumliche Schrittgeräusche)
   onFootstep?: (position: THREE.Vector3, sprinting: boolean) => void
 
@@ -88,7 +85,7 @@ export class RemotePlayers {
 
   private add(id: PlayerId, state: PlayerNetworkState): RemotePlayer {
     const skin = this.getSkin(id)
-    const player: RemotePlayer = { avatar: new PlayerAvatar(state.team, { skin }), skin, weaponSkinsKey: '', samples: [],
+    const player: RemotePlayer = { avatar: new PlayerAvatar(state.team, { skin }), skin, samples: [],
       clockOffset: null,
       spawnProtected: false,
       lastPosition: null,
@@ -136,7 +133,6 @@ export class RemotePlayers {
     this.detachAvatar(player)
     player.skin = skin
     player.avatar = new PlayerAvatar(team, { skin })
-    player.weaponSkinsKey = '' // Waffen-Skins neu aufsetzen
     this.attachAvatar(id, player)
   }
 
@@ -160,12 +156,6 @@ export class RemotePlayers {
       else {
         const skin = this.getSkin(id)
         if (skin !== player.skin) this.swapSkin(id, player, skin)
-        const weaponSkins = this.getWeaponSkins(id)
-        const key = weaponSkins ? JSON.stringify(weaponSkins) : ''
-        if (key !== player.weaponSkinsKey) {
-          player.weaponSkinsKey = key
-          player.avatar.setWeaponSkins(weaponSkins ?? {})
-        }
       }
     }
     const now = performance.now()

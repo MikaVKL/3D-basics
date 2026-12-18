@@ -1,11 +1,10 @@
-import type { WeaponSkinId } from './shared/weaponSkins'
 import * as THREE from 'three'
 import { Palette } from './palette'
 import { WeaponView } from './weaponView'
 import type { Damageable } from './damageable'
 import { TeamColor, type Team } from './team'
 import { HEADSHOT_MULTIPLIER } from './shared/gameRules'
-import { WEAPONS, ALL_WEAPONS, DEFAULT_LOADOUT, LOWER_TIME, switchTime, isMelee, damageFactor, loadoutSlots, type Loadout, type WeaponId } from './shared/weapons'
+import { WEAPONS, ALL_WEAPONS, DEFAULT_LOADOUT, LOWER_TIME, switchTime, isMelee, damageFactor, loadoutSlots, type CoreWeaponId, type Loadout, type WeaponId } from './shared/weapons'
 import { SLIDE_ROLL, LEAN_ROLL } from './effects'
 
 // Hitscan aus der Bildschirmmitte, mehrere Waffen mit eigener Munition,
@@ -15,7 +14,7 @@ import { SLIDE_ROLL, LEAN_ROLL } from './effects'
 const IMPACT_MARKER_LIFETIME = 2 // Sekunden
 // Strahl je Waffe: Pistole = kräftiger Einzelschuss, Sturmgewehr = dünne,
 // kurze Salvenspur (sonst wird Dauerfeuer zum Strahlenteppich)
-const TRACER_STYLES: Record<WeaponId, { lifetime: number; width: number; glow: number }> = {
+const TRACER_STYLES: Record<CoreWeaponId, { lifetime: number; width: number; glow: number }> = {
   pistol: { lifetime: 0.2, width: 1.7, glow: 0.75 },
   rifle: { lifetime: 0.12, width: 0.6, glow: 0.35 },
   smg: { lifetime: 0.1, width: 0.5, glow: 0.3 },
@@ -199,11 +198,6 @@ export class Weapon {
 
   // Nach dem Respawn: alles voll, Startwaffe in der Hand
   // loadout: gewählte Waffen, wirken ab diesem Leben (Beitritt/Respawn)
-  // Waffen-Skin (nur Aussehen) für die eigene Waffe
-  setWeaponSkin(weapon: WeaponId, skin: WeaponSkinId | null) {
-    void this.view.setSkin(weapon, skin)
-  }
-
   resetLoadout(loadout?: Loadout) {
     if (loadout) this.slots = loadoutSlots(loadout)
     this.ammoByWeapon = fullMagazines()
@@ -633,7 +627,8 @@ export class Weapon {
   }
 
   private spawnTracer(start: THREE.Vector3, end: THREE.Vector3, team: Team, weapon: WeaponId) {
-    const style = TRACER_STYLES[weapon]
+    const base = WEAPONS[weapon].base
+    const style = weapon === 'mp5sd' ? { lifetime: 0.07, width: 0.3, glow: 0.12 } : TRACER_STYLES[base]
     const direction = end.clone().sub(start)
     const length = direction.length()
     if (length < 0.001) return

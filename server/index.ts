@@ -15,7 +15,6 @@ import {
   type RosterEntry,
   type RoundStat,
 } from '../src/shared/protocol.ts'
-import { sanitizeWeaponSkins, type WeaponSkinChoice } from '../src/shared/weaponSkins.ts'
 import { DEFAULT_SKIN, isSkinId, type SkinId } from '../src/shared/skins.ts'
 import { isMapId, MAP_LAYOUTS, type MapId } from '../src/shared/maps.ts'
 import { checkMovement, createMovementCheck, type MovementCheck } from '../src/shared/movementRules.ts'
@@ -98,7 +97,6 @@ interface Client {
   ping: number | null // vom Client gemeldet (nur Anzeige)
   pingShown: number | null // zuletzt in der Spielerliste verschickt
   skin: SkinId
-  weaponSkins: WeaponSkinChoice
 }
 
 const clients = new Map<PlayerId, Client>()
@@ -170,7 +168,6 @@ function broadcastRoster() {
     deaths: c.deaths,
     ping: c.ping,
     skin: c.skin,
-    weaponSkins: c.weaponSkins,
   }))
   for (const c of clients.values()) c.pingShown = c.ping
   broadcast({ t: 'roster', players })
@@ -506,7 +503,6 @@ wss.on('connection', (socket) => {
         ping: null,
         pingShown: null,
         skin: isSkinId(message.skin) ? message.skin : DEFAULT_SKIN,
-        weaponSkins: sanitizeWeaponSkins(message.weaponSkins),
       }
       clients.set(client.id, client)
       send(socket, {
@@ -530,10 +526,7 @@ wss.on('connection', (socket) => {
       return
     }
 
-    if (message.t === 'weaponSkins') {
-      client.weaponSkins = sanitizeWeaponSkins(message.skins)
-      broadcastRoster()
-    } else if (message.t === 'skin') {
+    if (message.t === 'skin') {
       if (isSkinId(message.skin) && message.skin !== client.skin) {
         client.skin = message.skin
         broadcastRoster()

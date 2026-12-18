@@ -27,7 +27,7 @@ import { ScoreTable } from './scoreTable'
 import { SoundFx } from './sound'
 import { Effects, CameraShake, SlideView } from './effects'
 import { WEAPONS, type WeaponId } from './shared/weapons'
-import { LoadoutScreen, GadgetPicker, SkinPicker, WeaponSkinPicker, loadStoredWeaponSkins } from './loadoutScreen'
+import { LoadoutScreen, GadgetPicker, SkinPicker } from './loadoutScreen'
 import { skinFromAddress } from './characterModel'
 import { DEFAULT_SKIN } from './shared/skins'
 import { GadgetSystem } from './gadgets'
@@ -250,6 +250,8 @@ function fadeScreen() {
   screenFade.classList.add('active')
 }
 const SHOT_SOUNDS = { pistol: 'shot', rifle: 'rifleShot', shotgun: 'shotgunShot', sniper: 'sniperShot', heavyPistol: 'heavyShot', smg: 'smgShot', knife: 'knife' } as const
+// Repetierton nur bei Scharfschützengewehren mit Handrepetierung (die Precision Rifle ist ein Selbstlader)
+const isBoltAction = (id: WeaponId) => WEAPONS[id].base === 'sniper' && id !== 'chassis'
 const hitFeedback = new HitFeedback(
   document.querySelector<HTMLDivElement>('#hitmarker')!,
   document.querySelector<HTMLDivElement>('#damage-indicators')!,
@@ -288,7 +290,6 @@ const network: NetworkClient = new NetworkClient({
   getName: () => nameInput.value,
   getLoadout: () => loadoutScreen.loadout,
   getSkin: () => currentSkin(),
-  getWeaponSkins: () => weaponSkinStore.choice,
   getTeamChoice: () => teamChoice,
   onWelcome: (team, spawnIndex, scores, killsToWin, friendlyFire, serverMap) => {
     followServerMap(serverMap)
@@ -357,7 +358,7 @@ const network: NetworkClient = new NetworkClient({
     }
     // Der Strahl startet am Lauf der Waffe, die man an der Figur sieht (nicht an der Ego-Mündung des Schützen)
     const start = remotePlayers.getMuzzle(shooter) ?? new THREE.Vector3(from.x, from.y, from.z)
-    sound.playAt(SHOT_SOUNDS[shotWeapon], start, 0.8)
+    sound.playAt(SHOT_SOUNDS[WEAPONS[shotWeapon].base], start, shotWeapon === 'mp5sd' ? 0.3 : 0.8)
     effects.muzzleFlash(start)
     if (hit) effects.impactSparks(new THREE.Vector3(to.x, to.y, to.z))
     weapon.showRemoteTracer(start, new THREE.Vector3(to.x, to.y, to.z), network.roster.get(shooter)?.team ?? 'red', shotWeapon)
@@ -409,18 +410,18 @@ const network: NetworkClient = new NetworkClient({
 
 weapon.onShot = (from, to, hit) => {
   network.sendShot(from, to, hit)
-  sound.play(SHOT_SOUNDS[weapon.current], 0.7)
+  sound.play(SHOT_SOUNDS[WEAPONS[weapon.current].base], weapon.current === 'mp5sd' ? 0.25 : 0.7)
   effects.muzzleFlash(from)
   if (hit) effects.impactSparks(to)
   // Pumpgriff nach dem Schuss, solange noch Patronen drin sind und die Waffe in der Hand bleibt
-  if (weapon.current === 'sniper') {
+  if (isBoltAction(weapon.current)) {
     setTimeout(() => {
-      if (weapon.current === 'sniper' && weapon.getAmmoState().current > 0 && !weapon.getAmmoState().reloading) sound.play('sniperBolt', 0.5)
+      if (isBoltAction(weapon.current) && weapon.getAmmoState().current > 0 && !weapon.getAmmoState().reloading) sound.play('sniperBolt', 0.5)
     }, 550)
   }
-  if (weapon.current === 'shotgun') {
+  if (WEAPONS[weapon.current].base === 'shotgun') {
     setTimeout(() => {
-      if (weapon.current === 'shotgun' && weapon.getAmmoState().current > 0 && !weapon.getAmmoState().reloading) sound.play('shotgunPump', 0.5)
+      if (WEAPONS[weapon.current].base === 'shotgun' && weapon.getAmmoState().current > 0 && !weapon.getAmmoState().reloading) sound.play('shotgunPump', 0.5)
     }, 400)
   }
 }
@@ -438,13 +439,13 @@ const RELOAD_SOUNDS = {
   smg: ['smgReloadOut', 'smgReloadIn'],
   knife: ['reloadOut', 'reloadIn'],
 } as const
-weapon.onReload = () => sound.play(RELOAD_SOUNDS[weapon.current][0], 0.6)
-weapon.onReloadDone = () => sound.play(RELOAD_SOUNDS[weapon.current][1], 0.6)
+weapon.onReload = () => sound.play(RELOAD_SOUNDS[WEAPONS[weapon.current].base][0], 0.6)
+weapon.onReloadDone = () => sound.play(RELOAD_SOUNDS[WEAPONS[weapon.current].base][1], 0.6)
 weapon.onDraw = (id) => sound.play(id === 'knife' ? 'drawKnife' : 'drawGun', 0.5)
 weapon.onDryFire = () => sound.play('dryFire', 0.5)
 weapon.onDrawAccent = (id) => {
-  if (id === 'shotgun') sound.play('shotgunPump', 0.5)
-  else if (id === 'sniper') sound.play('sniperBolt', 0.5)
+  if (WEAPONS[id].base === 'shotgun') sound.play('shotgunPump', 0.5)
+  else if (isBoltAction(id)) sound.play('sniperBolt', 0.5)
 }
 weapon.onSwing = () => {
   sound.play('knife', 0.7)
@@ -454,7 +455,6 @@ weapon.onSwing = () => {
 weapon.onSwitch = (id) => {
   player.weapon = id
 }
-remotePlayers.getWeaponSkins = (id) => network.roster.get(id)?.weaponSkins
 remotePlayers.getSkin = (id) => network.roster.get(id)?.skin ?? DEFAULT_SKIN
 remotePlayers.onFootstep = (position, sprinting) =>
   sound.playAt(position.y >= UPPER_FLOOR_FROM ? 'stepMetal' : 'step', position, sprinting ? 1 : 0.7)
@@ -544,25 +544,8 @@ const loadoutScreen = new LoadoutScreen(
   document.querySelector<HTMLDivElement>('#loadout-primary')!,
   document.querySelector<HTMLDivElement>('#loadout-secondary')!
 )
-const weaponSkinStore = { choice: loadStoredWeaponSkins() }
-const weaponSkinPickers = {
-  primary: new WeaponSkinPicker(document.querySelector<HTMLDivElement>('#loadout-primary-skin')!, weaponSkinStore, loadoutScreen.loadout.primary),
-  secondary: new WeaponSkinPicker(document.querySelector<HTMLDivElement>('#loadout-secondary-skin')!, weaponSkinStore, loadoutScreen.loadout.secondary),
-}
-// Beide Auswahlen teilen die Wahl je Waffe (Primary und Secondary haben nie dieselbe Waffe)
-for (const picker of Object.values(weaponSkinPickers)) {
-  picker.onChange = (weaponId, skin) => {
-    weapon.setWeaponSkin(weaponId, skin)
-    network.sendWeaponSkins(weaponSkinStore.choice)
-  }
-  weapon.setWeaponSkin(picker.weaponId, picker.choice[picker.weaponId] ?? null)
-}
 loadoutScreen.onChange = (loadout) => {
   network.sendLoadout(loadout)
-  for (const slot of ['primary', 'secondary'] as const) {
-    weaponSkinPickers[slot].setWeapon(loadout[slot])
-    weapon.setWeaponSkin(loadout[slot], weaponSkinPickers[slot].choice[loadout[slot]] ?? null)
-  }
 }
 const skinPicker = new SkinPicker(document.querySelector<HTMLDivElement>('#loadout-skin')!)
 skinPicker.onChange = (skin) => network.sendSkin(skin)

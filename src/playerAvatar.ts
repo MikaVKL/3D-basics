@@ -3,11 +3,11 @@ import { EYE_HEIGHT, CROUCH_EYE_HEIGHT } from './player'
 import type { PlayerNetworkState } from './shared/protocol'
 import { Palette } from './palette'
 import { TeamColor, type Team } from './team'
-import { DEFAULT_WEAPON, type WeaponId } from './shared/weapons'
+import { ALL_WEAPONS, DEFAULT_WEAPON, WEAPONS, type CoreWeaponId, type WeaponId } from './shared/weapons'
 import { instantiateCharacter, loadCharacter, RIG, type CharacterTemplate } from './characterModel'
 import type { SkinId } from './shared/skins'
 import { instantiateWeaponSkin, loadWeaponSkin } from './weaponSkinModels'
-import { WEAPON_SKINS, type WeaponSkinChoice, type WeaponSkinId } from './shared/weaponSkins'
+import { modelOf } from './shared/weaponSkins'
 
 // Spieler-Figur im Low-Poly-Stil, gesteuert nur über applyState(). Optik
 // und Trefferfläche sind getrennt: "mesh" (Körper-Kapsel) und "headMesh"
@@ -196,42 +196,44 @@ export class PlayerAvatar {
       this.upperBody.add(group)
       return group
     }
-    this.weaponModels = {
-      pistol: model([
+    const specs: Record<CoreWeaponId, Parameters<typeof model>[0]> = {
+      pistol: [
         [gunMaterial, [0.09, 0.13, 0.3], [0.18, 1.3, -0.55]],
         [glow, [0.1, 0.03, 0.12], [0.18, 1.37, -0.52]],
-      ]),
-      rifle: model([
+      ],
+      rifle: [
         [gunMaterial, [0.1, 0.14, 0.75], [0.18, 1.28, -0.55]],
         [gunMaterial, [0.07, 0.18, 0.09], [0.18, 1.15, -0.62]],
         [glow, [0.11, 0.03, 0.5], [0.18, 1.36, -0.6]],
-      ]),
-      shotgun: model([
+      ],
+      shotgun: [
         [gunMaterial, [0.1, 0.12, 0.85], [0.18, 1.29, -0.6]],
         [gunMaterial, [0.07, 0.07, 0.4], [0.18, 1.2, -0.7]],
         [glow, [0.11, 0.03, 0.4], [0.18, 1.37, -0.65]],
-      ]),
-      sniper: model([
+      ],
+      sniper: [
         [gunMaterial, [0.09, 0.12, 0.95], [0.18, 1.29, -0.65]],
         [gunMaterial, [0.06, 0.06, 0.3], [0.18, 1.4, -0.55]],
         [glow, [0.1, 0.03, 0.4], [0.18, 1.35, -0.75]],
-      ]),
-      heavyPistol: model([
+      ],
+      heavyPistol: [
         [gunMaterial, [0.1, 0.14, 0.36], [0.18, 1.3, -0.57]],
         [glow, [0.11, 0.03, 0.14], [0.18, 1.38, -0.54]],
-      ]),
-      smg: model([
+      ],
+      smg: [
         [gunMaterial, [0.09, 0.12, 0.5], [0.18, 1.29, -0.55]],
         [gunMaterial, [0.05, 0.2, 0.06], [0.18, 1.14, -0.55]],
         [glow, [0.1, 0.03, 0.3], [0.18, 1.36, -0.58]],
-      ]),
-      knife: model([
+      ],
+      knife: [
         [gunMaterial, [0.06, 0.07, 0.14], [0.18, 1.28, -0.48]],
         [bladeMaterial, [0.03, 0.09, 0.3], [0.18, 1.28, -0.7]],
-      ]),
+      ],
     }
+    this.weaponModels = {} as Record<WeaponId, THREE.Group>
+    for (const id of ALL_WEAPONS) this.weaponModels[id] = model(specs[WEAPONS[id].base])
     // Vorderkante = Mitte der Hauptbox minus halbe Länge (siehe oben), Höhe der Laufachse
-    const BARREL_TIPS: Record<Exclude<WeaponId, 'knife'>, [number, number]> = {
+    const BARREL_TIPS: Record<Exclude<CoreWeaponId, 'knife'>, [number, number]> = {
       pistol: [1.3, -0.7],
       rifle: [1.28, -0.925],
       shotgun: [1.29, -1.025],
@@ -239,7 +241,9 @@ export class PlayerAvatar {
       heavyPistol: [1.3, -0.75],
       smg: [1.29, -0.8],
     }
-    for (const [id, [y, z]] of Object.entries(BARREL_TIPS) as Array<[Exclude<WeaponId, 'knife'>, [number, number]]>) {
+    for (const id of ALL_WEAPONS) {
+      if (id === 'knife') continue
+      const [y, z] = BARREL_TIPS[WEAPONS[id].base as Exclude<CoreWeaponId, 'knife'>]
       const muzzle = new THREE.Object3D()
       muzzle.position.set(0.18, y, z)
       this.weaponModels[id].add(muzzle)
@@ -358,45 +362,36 @@ export class PlayerAvatar {
     this.headMesh.userData.team = team
   }
 
-  // Waffen-Skins anderer Spieler: Kastenteile weg, Modell an derselben Stelle (Mündung bleibt)
-  private appliedWeaponSkins: Partial<Record<WeaponId, WeaponSkinId>> = {}
-  private skinGroups: Partial<Record<WeaponId, THREE.Group>> = {}
+  // Varianten zeigen ihr Modell aus dem Waffenpaket statt der Kastenteile (Mündung bleibt am Kastenlauf)
+  private modelRequested = new Set<WeaponId>()
 
-  setWeaponSkins(choice: WeaponSkinChoice) {
-    for (const weapon of Object.keys(this.weaponModels) as WeaponId[]) {
-      const skin = choice[weapon]
-      if (this.appliedWeaponSkins[weapon] === skin) continue
-      this.appliedWeaponSkins[weapon] = skin
-      const holder = this.weaponModels[weapon]
-      this.skinGroups[weapon]?.removeFromParent()
-      delete this.skinGroups[weapon]
-      const main = holder.children.find((c): c is THREE.Mesh => c instanceof THREE.Mesh)
-      if (!skin || !main || WEAPON_SKINS[skin].weapon !== weapon) {
-        for (const child of holder.children) if (child instanceof THREE.Mesh) child.visible = true
-        continue
-      }
-      void loadWeaponSkin(skin).then((template) => {
-        if (this.disposed || this.appliedWeaponSkins[weapon] !== skin) return
-        const depth = (main.geometry as THREE.BoxGeometry).parameters.depth
-        const height = (main.geometry as THREE.BoxGeometry).parameters.height
-        const scale = depth / template.length
-        const group = instantiateWeaponSkin(template)
-        group.scale.setScalar(scale)
-        // Oberkante der Hauptbox, Mündung = vordere Kante
-        group.position.set(main.position.x, main.position.y + height / 2, main.position.z - depth / 2)
-        holder.add(group)
-        for (const child of holder.children) if (child instanceof THREE.Mesh) child.visible = false
-        group.traverse((o) => {
-          const m = o as THREE.Mesh
-          if (m.isMesh) this.materials.push(m.material as THREE.MeshStandardMaterial)
-        })
-        this.skinGroups[weapon] = group
-      }, () => {})
-    }
+  private applyWeaponModel(weapon: WeaponId) {
+    const skin = modelOf(weapon)
+    if (!skin || this.modelRequested.has(weapon)) return
+    this.modelRequested.add(weapon)
+    const holder = this.weaponModels[weapon]
+    const main = holder.children.find((c): c is THREE.Mesh => c instanceof THREE.Mesh)
+    if (!main) return
+    void loadWeaponSkin(skin).then((template) => {
+      if (this.disposed) return
+      const depth = (main.geometry as THREE.BoxGeometry).parameters.depth
+      const height = (main.geometry as THREE.BoxGeometry).parameters.height
+      const group = instantiateWeaponSkin(template)
+      group.scale.setScalar(depth / template.length)
+      // Oberkante der Hauptbox, Mündung = vordere Kante
+      group.position.set(main.position.x, main.position.y + height / 2, main.position.z - depth / 2)
+      holder.add(group)
+      for (const child of holder.children) if (child instanceof THREE.Mesh) child.visible = false
+      group.traverse((o) => {
+        const m = o as THREE.Mesh
+        if (m.isMesh) this.materials.push(m.material as THREE.MeshStandardMaterial)
+      })
+    }, () => {})
   }
 
   setWeapon(weapon: WeaponId) {
     this.heldWeapon = weapon
+    this.applyWeaponModel(weapon)
     for (const [id, group] of Object.entries(this.weaponModels)) group.visible = id === weapon
   }
 

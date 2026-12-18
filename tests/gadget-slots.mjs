@@ -14,7 +14,7 @@ try {
   await A.click('#start-button')
   await A.click('#team-next-button')
   const columns = await A.evaluate(() => [...document.querySelectorAll('.loadout-column h3')].map((h) => h.textContent))
-  check('Auswahl hat vier Listen: Primary, Secondary, Taktik (G), Bewegung (F)', columns.join('|') === 'Primary|Secondary|Taktik (Taste G)|Bewegung (Taste F)', columns.join('|'))
+  check('Auswahl hat fünf Listen: Primary, Secondary, Taktik (G), Bewegung (F), Figur', columns.join('|') === 'Primary|Secondary|Taktik (Taste G)|Bewegung (Taste F)|Figur', columns.join('|'))
   const defaults = await A.evaluate(() => ({
     tactic: document.querySelector('#loadout-gadget .gadget-card.selected')?.dataset.gadget,
     move: document.querySelector('#loadout-gadget-move .gadget-card.selected')?.dataset.gadget,

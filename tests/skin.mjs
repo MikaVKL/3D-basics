@@ -10,16 +10,16 @@ const servers = await startServers()
 const { PROTOCOL_VERSION } = await import('../src/shared/protocol.ts')
 const browser = await launchBrowser()
 const errors = []
-async function open(name, skin, weaponSkins) {
+async function open(name, skin, loadout) {
   const page = await browser.newPage({ viewport: { width: 480, height: 270 } })
   page.on('pageerror', (e) => errors.push(e.message))
   await page.addInitScript(([n, s, w]) => {
     try {
       localStorage.setItem('duskArena.name', n)
       if (s) localStorage.setItem('duskArena.skin', s)
-      if (w) localStorage.setItem('duskArena.weaponSkins', w)
+      if (w) localStorage.setItem('duskArena.loadout', w)
     } catch {}
-  }, [name, skin, weaponSkins])
+  }, [name, skin, loadout])
   await page.goto(`${GAME_URL}?server=${encodeURIComponent(SERVER_URL)}`)
   await page.waitForFunction(() => typeof window.__dusk !== 'undefined')
   return page
@@ -27,7 +27,7 @@ async function open(name, skin, weaponSkins) {
 const remoteSkins = (page) => page.evaluate(() => [...__dusk.remotePlayers.players.values()].map((p) => p.avatar.skin))
 const remoteReady = (page) => page.evaluate(async () => { for (const p of __dusk.remotePlayers.players.values()) await p.avatar.characterReady; return [...__dusk.remotePlayers.players.values()].map((p) => p.avatar.skin === 'box' || p.avatar.hasCharacterModel) })
 try {
-  const A = await open('Anna', 'banana', '{"pistol":"p320","smg":"mp5"}')
+  const A = await open('Anna', 'banana', '{"primary":"mdr","secondary":"p320"}')
   const B = await open('Ben', null)
   await play(A)
   await play(B)
@@ -52,17 +52,21 @@ try {
   })
   check('Trefferflächen nach dem Tausch genau einmal vorhanden', JSON.stringify(hit) === '[[1,1]]', JSON.stringify(hit))
 
-  // Waffen-Skins: B sieht Annas Pistole als P320 (Kastenteile weg, Mündung unverändert)
-  await B.waitForFunction(() => [...__dusk.remotePlayers.players.values()].some((p) => p.avatar.skinGroups?.pistol), null, { timeout: 8000 }).catch(() => {})
+  // Waffen-Varianten: B sieht Annas P320 (Kastenteile weg, Mündung wie bei der Pistole)
+  const hasModel = (page, weapon) => page.evaluate((w) => {
+    const a = [...__dusk.remotePlayers.players.values()][0].avatar
+    const holder = a.weaponModels[w]
+    return holder.children.some((c) => !c.isMesh && c.type === 'Group')
+  }, weapon)
+  await B.waitForFunction(() => { const a = [...__dusk.remotePlayers.players.values()][0]?.avatar; return a?.heldWeapon === 'p320' && a.weaponModels.p320.children.some((c) => !c.isMesh && c.type === 'Group') }, null, { timeout: 8000 }).catch(() => {})
   const ws = await B.evaluate(() => {
     const a = [...__dusk.remotePlayers.players.values()][0].avatar
-    const holder = a.weaponModels.pistol
-    const boxes = holder.children.filter((c) => c.isMesh)
-    return { skin: !!a.skinGroups.pistol, boxesHidden: boxes.every((b) => !b.visible), smg: !!a.skinGroups.smg, rifle: !!a.skinGroups.rifle, muzzleZ: a.muzzles.pistol.position.z }
+    const holder = a.weaponModels.p320
+    return { held: a.heldWeapon, skin: holder.children.some((c) => !c.isMesh && c.type === 'Group'), boxesHidden: holder.children.filter((c) => c.isMesh).every((b) => !b.visible), muzzleZ: a.muzzles.p320.position.z, pistolPlain: !a.weaponModels.pistol.children.some((c) => !c.isMesh && c.type === 'Group') }
   })
-  check('B sieht Annas Pistole als Waffen-Skin, Kastenteile aus', ws.skin && ws.boxesHidden, JSON.stringify(ws))
-  check('... und die MP, aber Gewehr ohne Skin', ws.smg && !ws.rifle)
-  check('Mündung der Pistole unverändert (-0,7)', Math.abs(ws.muzzleZ + 0.7) < 1e-9, String(ws.muzzleZ))
+  check('B sieht Annas P320 mit Waffenmodell, Kastenteile aus', ws.held === 'p320' && ws.skin && ws.boxesHidden, JSON.stringify(ws))
+  check('Die Standardpistole bleibt ein Kastenmodell', ws.pistolPlain)
+  check('Mündung wie bei der Pistole (-0,7)', Math.abs(ws.muzzleZ + 0.7) < 1e-9, String(ws.muzzleZ))
   // Rohe Clients: ungültige ID wird zur Standardfigur
   const roster = await new Promise((resolve) => {
     const socket = new WebSocket(SERVER_URL)

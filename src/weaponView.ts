@@ -1,8 +1,8 @@
 import * as THREE from 'three'
 import { instantiateWeaponSkin, loadWeaponSkin } from './weaponSkinModels'
-import type { WeaponSkinId } from './shared/weaponSkins'
+import { modelOf, type WeaponSkinId } from './shared/weaponSkins'
 import { Palette } from './palette'
-import type { WeaponId } from './shared/weapons'
+import { ALL_WEAPONS, WEAPONS, type CoreWeaponId, type WeaponId } from './shared/weapons'
 
 // Waffenmodelle als Kind der Kamera, eins pro Waffe. Ohne Mündungsfeuer:
 // Laserwaffen passend zu den Neon-Leuchtspuren.
@@ -74,7 +74,7 @@ function part(
 // Zieh-Bewegung je Waffe (zusätzlich zum Hochkommen): d 0 -> 1. Pistole schwingt von der
 // Seite ein, Sturmgewehr schiebt nach vorn und kippt, Shotgun pumpt, Sniper wiegt schwer nach,
 // Schwere Pistole federt, MP flickt, Messer wirbelt um die Längsachse.
-function drawPose(id: WeaponId, d: number) {
+function drawPose(id: CoreWeaponId, d: number) {
   const rest = 1 - d
   const pose = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0 }
   switch (id) {
@@ -172,15 +172,18 @@ export class WeaponView {
     accent.polygonOffset = true
     accent.polygonOffsetFactor = -2
     accent.polygonOffsetUnits = -2
-    this.models = {
-      pistol: this.buildPistol(body, accent),
-      rifle: this.buildRifle(body, accent),
-      shotgun: this.buildShotgun(accent),
-      sniper: this.buildSniper(accent),
-      heavyPistol: this.buildHeavyPistol(accent),
-      smg: this.buildSmg(accent),
-      knife: this.buildKnife(body, accent),
+    const build: Record<CoreWeaponId, () => Model> = {
+      pistol: () => this.buildPistol(body, accent),
+      rifle: () => this.buildRifle(body, accent),
+      shotgun: () => this.buildShotgun(accent),
+      sniper: () => this.buildSniper(accent),
+      heavyPistol: () => this.buildHeavyPistol(accent),
+      smg: () => this.buildSmg(accent),
+      knife: () => this.buildKnife(body, accent),
     }
+    // Varianten bauen das Kastenmodell ihrer Klasse und zeigen darüber ihr Modell aus dem Waffenpaket
+    this.models = {} as Record<WeaponId, Model>
+    for (const id of ALL_WEAPONS) this.models[id] = build[WEAPONS[id].base]()
     this.current = this.models.pistol
     this.setWeapon('pistol')
     camera.add(this.group)
@@ -455,6 +458,8 @@ export class WeaponView {
 
   setWeapon(id: WeaponId) {
     this.currentId = id
+    const skin = modelOf(id)
+    if (skin) void this.setSkin(id, skin)
     for (const [modelId, model] of Object.entries(this.models)) model.group.visible = modelId === id
     this.current = this.models[id]
     this.recoilRemaining = 0
@@ -477,7 +482,7 @@ export class WeaponView {
     // kleinen Ruck beim Magazin-Lösen (30 %) und beim Einrasten (75 %)
     const reloadPose = reloadEnvelope(this.reload)
     const reloadJolt = reloadBump(this.reload, 0.3) + reloadBump(this.reload, 0.75)
-    const pose = drawPose(this.currentId, this.draw)
+    const pose = drawPose(WEAPONS[this.currentId].base, this.draw)
     // Wippen beim Gehen: Schritt-Takt aus dem Tempo, weich ein/aus, beim Zielen fast weg
     const walking = this.onGround && this.walkSpeed > 0.5 ? Math.min(1.5, this.walkSpeed / 6) : 0
     this.walkAmount += (walking - this.walkAmount) * Math.min(1, deltaSeconds * 8)

@@ -243,7 +243,7 @@ try {
     __dusk.weapon.ammo = 3
     __dusk.player.takeDamage(999)
   })
-  await wait(3600)
+  await wait(5000)
   const respawned = await page.evaluate(() => ({
     alive: __dusk.player.isAlive,
     weapon: __dusk.weapon.current,

@@ -1,9 +1,19 @@
 // Waffenwerte für Client und Server (Server rechnet den Schaden selbst)
 
-export type WeaponId = 'pistol' | 'rifle' | 'knife' | 'shotgun' | 'sniper' | 'heavyPistol' | 'smg'
+export type CoreWeaponId = 'pistol' | 'rifle' | 'knife' | 'shotgun' | 'sniper' | 'heavyPistol' | 'smg'
+// Varianten: eigene Waffen mit eigenem Modell (Low Poly Firearms Bundle) und eigenen Werten; Töne, Animation und Kastenmodell der Figur kommen von der Klasse (`base`)
+export type VariantWeaponId =
+  | 'p226' | 'p320'
+  | 'revolver38' | 'magnum'
+  | 'mpx' | 'mp5' | 'mp5sd'
+  | 'mk14' | 'mdr' | 'm21'
+  | 'srsa1' | 'chassis' | 'sr1mp'
+export type WeaponId = CoreWeaponId | VariantWeaponId
 
 export interface WeaponStats {
   label: string
+  base: CoreWeaponId // Klasse (Töne, Animation, Kastenmodell); bei Grundwaffen die Waffe selbst
+  blurb?: string // Kurzbeschreibung im Auswahlfenster (Varianten)
   damage: number // Körpertreffer; Kopf x HEADSHOT_MULTIPLIER
   fireInterval: number // Sekunden zwischen zwei Schüssen
   automatic: boolean // Dauerfeuer bei gehaltener Taste
@@ -31,7 +41,7 @@ export interface WeaponStats {
   hipSpread?: number
 }
 
-export const WEAPONS: Record<WeaponId, WeaponStats> = {
+const CORE: Record<CoreWeaponId, Omit<WeaponStats, 'base'>> = {
   pistol: {
     label: 'Pistole',
     damage: 20,
@@ -159,6 +169,66 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
   },
 }
 
+function variant(base: CoreWeaponId, label: string, blurb: string, overrides: Partial<WeaponStats>): WeaponStats {
+  return { ...CORE[base], base, label, blurb, ...overrides }
+}
+
+export const WEAPONS: Record<WeaponId, WeaponStats> = {
+  pistol: { ...CORE.pistol, base: 'pistol' },
+  rifle: { ...CORE.rifle, base: 'rifle' },
+  knife: { ...CORE.knife, base: 'knife' },
+  shotgun: { ...CORE.shotgun, base: 'shotgun' },
+  sniper: { ...CORE.sniper, base: 'sniper' },
+  heavyPistol: { ...CORE.heavyPistol, base: 'heavyPistol' },
+  smg: { ...CORE.smg, base: 'smg' },
+  // Pistolen
+  p226: variant('pistol', 'P226', 'Präzise: mehr Schaden, ruhigere Feuerrate', {
+    damage: 24, fireInterval: 0.25, reloadTime: 1.3, hipSpread: 0.01,
+  }),
+  p320: variant('pistol', 'P320', 'Schnell: viele Schuss, wenig Schaden', {
+    damage: 16, fireInterval: 0.16, magazine: 17, reloadTime: 1.3, hipSpread: 0.016,
+  }),
+  // Schwere Pistolen
+  revolver38: variant('heavyPistol', 'Revolver .38', 'Handlich: drei Treffer, schnelle Trommel', {
+    damage: 42, fireInterval: 0.45, magazine: 6, reloadTime: 2.3, hipSpread: 0.014,
+  }),
+  magnum: variant('heavyPistol', 'Magnum', 'Zwei Treffer oder ein Kopfschuss, träge', {
+    damage: 63, fireInterval: 0.85, magazine: 5, reloadTime: 2.6, moveSpeed: 0.92, hipSpread: 0.035, drawTime: 0.3,
+  }),
+  // Maschinenpistolen
+  mpx: variant('smg', 'MPX', 'Hohe Feuerrate, streut stark', {
+    damage: 6, fireInterval: 1 / 15, magazine: 30, reloadTime: 2.1, spreadPerHeat: 0.02, maxSpread: 0.11, moveSpeed: 1.02,
+  }),
+  mp5: variant('smg', 'MP5', 'Mehr Schaden je Schuss, größeres Magazin', {
+    damage: 8, fireInterval: 1 / 11, magazine: 30, spreadPerHeat: 0.016, maxSpread: 0.09,
+  }),
+  mp5sd: variant('smg', 'MP5SD', 'Schalldämpfer: kaum Streuung, schwache Spur', {
+    fireInterval: 0.1, magazine: 30, reloadTime: 2.2, spreadPerHeat: 0.011, maxSpread: 0.06, moveSpeed: 1, falloff: { start: 6, end: 28, min: 0.4 },
+  }),
+  // Sturmgewehre und Selbstlader
+  mdr: variant('rifle', 'MDR', 'Stabil: weniger Streuung, etwas langsamer', {
+    damage: 13, fireInterval: 0.11, spreadPerHeat: 0.008, maxSpread: 0.05, moveSpeed: 0.9,
+  }),
+  mk14: variant('rifle', 'MK14', 'Selbstlader: vier Treffer, weit', {
+    damage: 36, fireInterval: 0.38, automatic: false, magazine: 12, reloadTime: 2.4, range: 120, moveSpeed: 0.9,
+    spreadPerHeat: 0, maxSpread: 0, hipSpread: 0.03, aimZoom: 0.5, aimSpeed: 6, drawTime: 0.3,
+  }),
+  m21: variant('rifle', 'M21 EBR', 'Selbstlader: schnell nacheinander, mittlere Reichweite', {
+    damage: 28, fireInterval: 0.24, automatic: false, magazine: 20, reloadTime: 2.4, range: 120, moveSpeed: 0.92,
+    spreadPerHeat: 0, maxSpread: 0, hipSpread: 0.022, aimZoom: 0.55, aimSpeed: 6, drawTime: 0.3,
+  }),
+  // Scharfschützengewehre
+  srsa1: variant('sniper', 'SRSA1', 'Schwerer Schuss, langsames Repetieren', {
+    damage: 84, fireInterval: 1.5, reloadTime: 3.3, moveSpeed: 0.82, hipSpread: 0.06, aimZoom: 0.22, aimSpeed: 2.6, drawTime: 0.45,
+  }),
+  chassis: variant('sniper', 'Precision Rifle', 'Schneller Selbstlader, großes Magazin', {
+    damage: 63, fireInterval: 1, magazine: 8, reloadTime: 3, moveSpeed: 0.86, aimZoom: 0.3, aimSpeed: 3.2,
+  }),
+  sr1mp: variant('sniper', 'SR1MP', 'Größte Reichweite, vier Schuss', {
+    damage: 100, fireInterval: 1.8, magazine: 4, reloadTime: 3.5, range: 180, moveSpeed: 0.8, hipSpread: 0.07, aimZoom: 0.2, aimSpeed: 2.4, drawTime: 0.5,
+  }),
+}
+
 // Reihenfolge = Tasten 1, 2, ...
 // Auswahl vor dem Beitritt: eine Primary- und eine Secondary-Waffe, das Messer ist immer dabei.
 // Tasten wie bisher: 1 = Secondary (Pistole), 2 = Primary (Sturmgewehr), 3 = Messer.
@@ -166,8 +236,8 @@ export interface Loadout {
   primary: WeaponId
   secondary: WeaponId
 }
-export const PRIMARY_WEAPONS: WeaponId[] = ['rifle', 'shotgun', 'sniper']
-export const SECONDARY_WEAPONS: WeaponId[] = ['pistol', 'heavyPistol', 'smg']
+export const PRIMARY_WEAPONS: WeaponId[] = ['rifle', 'mdr', 'mk14', 'm21', 'shotgun', 'sniper', 'srsa1', 'chassis', 'sr1mp']
+export const SECONDARY_WEAPONS: WeaponId[] = ['pistol', 'p226', 'p320', 'heavyPistol', 'revolver38', 'magnum', 'smg', 'mpx', 'mp5', 'mp5sd']
 export const DEFAULT_LOADOUT: Loadout = { primary: 'rifle', secondary: 'pistol' }
 // Waffe nach dem Spawn: die Secondary (bisher immer die Pistole)
 export const DEFAULT_WEAPON: WeaponId = DEFAULT_LOADOUT.secondary

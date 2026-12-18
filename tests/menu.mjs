@@ -38,16 +38,16 @@ try {
     secondary: [...document.querySelectorAll('#loadout-secondary .weapon-card')].map((c) => c.dataset.weapon),
     selected: [...document.querySelectorAll('.weapon-card.selected')].map((c) => c.dataset.weapon),
   }))
-  check('Primary: Sturmgewehr, Shotgun, Sniper; Secondary: Pistole, Schwere Pistole, MP', cards.primary.join() === 'rifle,shotgun,sniper' && cards.secondary.join() === 'pistol,heavyPistol,smg', JSON.stringify(cards))
+  check('Primary: 9 Waffen, Secondary: 10 Waffen (Grundwaffen + Varianten)', cards.primary.join() === 'rifle,mdr,mk14,m21,shotgun,sniper,srsa1,chassis,sr1mp' && cards.secondary.join() === 'pistol,p226,p320,heavyPistol,revolver38,magnum,smg,mpx,mp5,mp5sd', JSON.stringify(cards))
   check('Standard: Sturmgewehr + Pistole ausgewählt', cards.selected.join() === 'rifle,pistol', cards.selected.join())
   check('Messer ist nicht wählbar (nur Hinweis)', !(await page.locator('.weapon-card[data-weapon="knife"]').count()) && (await page.locator('#menu-loadout .loadout-note').innerText()).includes('Messer'))
 
   // Aufklapplisten: zu, bis man klickt; je Slot eine; Wahl klappt zu; Klick daneben klappt zu
   const openCount = () => page.evaluate(() => document.querySelectorAll('.dropdown-list:not(.hidden)').length)
   const summary = (sel) => page.evaluate((s) => document.querySelector(`${s} .dropdown-trigger strong`).textContent, sel)
-  check('Sieben Aufklapplisten (Primary, Secondary, Taktik, Bewegung, Figur, zwei Waffen-Skins), alle zu; Knopf zeigt die Wahl', (await page.locator('.dropdown').count()) === 7 && (await openCount()) === 0 && (await summary('#loadout-primary')) === 'Sturmgewehr' && (await summary('#loadout-secondary')) === 'Pistole', `${await summary('#loadout-primary')} / ${await summary('#loadout-secondary')}`)
+  check('Fünf Aufklapplisten (Primary, Secondary, Taktik, Bewegung, Figur), alle zu; Knopf zeigt die Wahl', (await page.locator('.dropdown').count()) === 5 && (await openCount()) === 0 && (await summary('#loadout-primary')) === 'Sturmgewehr' && (await summary('#loadout-secondary')) === 'Pistole', `${await summary('#loadout-primary')} / ${await summary('#loadout-secondary')}`)
   await page.click('#loadout-primary .dropdown-trigger')
-  check('Klick öffnet die Liste mit den 3 Primary-Waffen', (await openCount()) === 1 && (await page.locator('#loadout-primary .dropdown-list .weapon-card:visible').count()) === 3)
+  check('Klick öffnet die Liste mit den 9 Primary-Waffen', (await openCount()) === 1 && (await page.locator('#loadout-primary .dropdown-list .weapon-card:visible').count()) === 9)
   await page.click('#loadout-secondary .dropdown-trigger')
   check('Zweite Liste öffnen schließt die erste', (await openCount()) === 1 && (await page.locator('#loadout-secondary .dropdown-list:not(.hidden)').count()) === 1)
   await page.click('#menu-loadout h2', { position: { x: 3, y: 3 } })
