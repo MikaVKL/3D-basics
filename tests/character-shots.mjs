@@ -1,5 +1,5 @@
 // Bilder der Figur (glTF-Modell) in verschiedenen Posen und Teams, Draufsicht von vorn/seitlich/hinten
-//   node tests/character-shots.mjs [ausgabeordner]
+//   [SKIN=worker|banana] [WEAPON=<Waffen-ID>] node tests/character-shots.mjs [ausgabeordner]
 import { launchBrowser, openGame, play, startServers, wait } from './lib.mjs'
 
 const outDir = process.argv[2] ?? '.'
@@ -11,7 +11,7 @@ try {
   await play(page)
   await wait(400)
   await page.addStyleTag({ content: 'body > *:not(#app) { display: none !important; }' })
-  await page.evaluate(([skin, w]) => { window.__skin = skin; window.__wskins = w ? JSON.parse(w) : null }, [process.env.SKIN ?? 'worker', process.env.WSKINS ?? ''])
+  await page.evaluate(([skin, w]) => { window.__skin = skin; window.__wskins = !!w; window.__weapon = w || 'rifle' }, [process.env.SKIN ?? 'worker', process.env.WEAPON ?? ''])
   await page.evaluate(async () => {
     const { PlayerAvatar } = await import('/3D-basics/src/playerAvatar.ts')
     const D = __dusk
@@ -61,7 +61,7 @@ try {
     laufen: (s) => s,
   }
   for (const team of ['red', 'blue']) {
-    const loaded = await page.evaluate(([team]) => window.__make(team, 'rifle'), [team])
+    const loaded = await page.evaluate(([team]) => window.__make(team, window.__weapon), [team])
     console.log(team, 'Modell geladen:', loaded)
     for (const [pose, mod] of Object.entries(poses)) {
       for (const [viewName, angle] of [['vorn', 0], ['seite', Math.PI / 2], ['hinten', Math.PI]]) {
