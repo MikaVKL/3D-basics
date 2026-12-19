@@ -189,8 +189,8 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     damage: 16, fireInterval: 0.16, magazine: 17, reloadTime: 1.3, hipSpread: 0.016,
   }),
   // Schwere Pistolen
-  revolver38: variant('heavyPistol', 'Revolver .38', 'Handlich: drei Treffer, schnelle Trommel', {
-    damage: 42, fireInterval: 0.45, magazine: 6, reloadTime: 2.3, hipSpread: 0.014,
+  revolver38: variant('heavyPistol', 'Revolver .38', 'Handlich: drei Treffer, genau und beweglich', {
+    damage: 42, fireInterval: 0.48, magazine: 6, reloadTime: 2.3, moveSpeed: 1, hipSpread: 0.008,
   }),
   magnum: variant('heavyPistol', 'Magnum', 'Zwei Treffer oder ein Kopfschuss, träge', {
     damage: 63, fireInterval: 0.85, magazine: 5, reloadTime: 2.6, moveSpeed: 0.92, hipSpread: 0.035, drawTime: 0.3,
@@ -218,14 +218,14 @@ export const WEAPONS: Record<WeaponId, WeaponStats> = {
     spreadPerHeat: 0, maxSpread: 0, hipSpread: 0.022, aimZoom: 0.55, aimSpeed: 6, drawTime: 0.3,
   }),
   // Scharfschützengewehre
-  srsa1: variant('sniper', 'SRSA1', 'Schwerer Schuss, langsames Repetieren', {
-    damage: 84, fireInterval: 1.5, reloadTime: 3.3, moveSpeed: 0.82, hipSpread: 0.06, aimZoom: 0.22, aimSpeed: 2.6, drawTime: 0.45,
+  srsa1: variant('sniper', 'SRSA1', 'Schnell repetiert, nur vier Schuss, schwer', {
+    damage: 75, fireInterval: 1.1, magazine: 4, reloadTime: 3.3, moveSpeed: 0.8, hipSpread: 0.07, aimZoom: 0.22, aimSpeed: 2.6, drawTime: 0.5,
   }),
-  chassis: variant('sniper', 'Precision Rifle', 'Schneller Selbstlader, großes Magazin', {
-    damage: 63, fireInterval: 1, magazine: 8, reloadTime: 3, moveSpeed: 0.86, aimZoom: 0.3, aimSpeed: 3.2,
+  chassis: variant('sniper', 'Precision Rifle', 'Selbstlader: kein Ein-Schuss-Kill, großes Magazin', {
+    damage: 55, fireInterval: 0.8, magazine: 8, reloadTime: 3, moveSpeed: 0.86, aimZoom: 0.3, aimSpeed: 3.2,
   }),
-  sr1mp: variant('sniper', 'SR1MP', 'Größte Reichweite, vier Schuss', {
-    damage: 100, fireInterval: 1.8, magazine: 4, reloadTime: 3.5, range: 180, moveSpeed: 0.8, hipSpread: 0.07, aimZoom: 0.2, aimSpeed: 2.4, drawTime: 0.5,
+  sr1mp: variant('sniper', 'SR1MP', 'Ein Schuss, ein Kill: auch am Körper', {
+    damage: 125, fireInterval: 2, magazine: 4, reloadTime: 3.5, range: 180, moveSpeed: 0.78, hipSpread: 0.07, aimZoom: 0.2, aimSpeed: 2.4, drawTime: 0.5,
   }),
 }
 
