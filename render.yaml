@@ -15,7 +15,21 @@ services:
     healthCheckPath: /
     envVars:
       - key: ALLOWED_ORIGINS
-        value: https://mikavkl.github.io
+        value: https://mikavkl.github.io,https://nexus-arena.onrender.com
       # Karte des Servers: nexus oder skyline (der Client folgt automatisch)
       - key: MAP
         value: skyline
+
+  # Der Client zusätzlich als statische Seite auf Render (Schulfilter sperren github.io, onrender.com nicht).
+  # Adresse: https://nexus-arena.onrender.com - ist der Name vergeben, ergänzt Render ein Suffix; dann diese
+  # Adresse in ALLOWED_ORIGINS des Servers eintragen.
+  - type: web
+    name: nexus-arena
+    runtime: static
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_BASE
+        value: /
+      - key: VITE_SERVER_URL
+        value: wss://dusk-arena-server.onrender.com
