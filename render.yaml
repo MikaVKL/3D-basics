@@ -15,14 +15,14 @@ services:
     healthCheckPath: /
     envVars:
       - key: ALLOWED_ORIGINS
-        value: https://mikavkl.github.io,https://nexus-arena.onrender.com
+        value: https://mikavkl.github.io,https://nexus-arena-n2wt.onrender.com
       # Karte des Servers: nexus oder skyline (der Client folgt automatisch)
       - key: MAP
         value: skyline
 
   # Der Client zusätzlich als statische Seite auf Render (Schulfilter sperren github.io, onrender.com nicht).
-  # Adresse: https://nexus-arena.onrender.com - ist der Name vergeben, ergänzt Render ein Suffix; dann diese
-  # Adresse in ALLOWED_ORIGINS des Servers eintragen.
+  # Adresse: https://nexus-arena-n2wt.onrender.com (Render hat ein Suffix ergänzt); diese
+  # Adresse steht in ALLOWED_ORIGINS des Servers.
   - type: web
     name: nexus-arena
     runtime: static
